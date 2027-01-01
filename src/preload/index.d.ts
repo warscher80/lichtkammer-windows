@@ -31,6 +31,15 @@ export interface LichtkammerApi {
   setFavorite: (id: string) => Promise<Catalog>
   trashRejected: () => Promise<Catalog>
   snowWhite: (id: string, burst: boolean) => Promise<Catalog>
+  setRating: (ids: string[], rating: number) => Promise<Catalog>
+  setColor: (ids: string[], color: string | null) => Promise<Catalog>
+  setFlag: (ids: string[], flag: 'pick' | 'reject' | null) => Promise<Catalog>
+  setKeywords: (ids: string[], keywords: string[]) => Promise<Catalog>
+  createAlbum: (name: string) => Promise<Catalog>
+  addToAlbum: (albumId: string, ids: string[]) => Promise<Catalog>
+  saveSmartAlbum: (name: string, filter: unknown) => Promise<Catalog>
+  setXmpSidecars: (enabled: boolean) => Promise<Catalog>
+  applyLook: (ids: string[], preset: string) => Promise<Catalog>
   removeFromLibrary: (ids: string[]) => Promise<Catalog>
   preview: (
     id: string,

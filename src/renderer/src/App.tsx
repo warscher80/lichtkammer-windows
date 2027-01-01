@@ -319,6 +319,8 @@ export default function App() {
           {view === 'library' && (
             <LibraryView
               photos={catalog.photos}
+              catalog={catalog}
+              onCatalog={setCatalog}
               settings={catalog.settings}
               selectedId={selectedId}
               onSelect={setSelectedId}

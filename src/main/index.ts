@@ -273,6 +273,29 @@ function registerIpc(): void {
     isId(id) ? session.snowWhite(id, burst === true) : session.getCatalog()
   )
   ipcMain.handle('photos:remove', (_event, ids: unknown) => session.removeFromLibrary(stringList(ids)))
+  ipcMain.handle('library:rating', (_event, ids: unknown, rating: unknown) =>
+    typeof rating === 'number' ? session.setRating(stringList(ids), rating) : session.getCatalog()
+  )
+  ipcMain.handle('library:color', (_event, ids: unknown, color: unknown) =>
+    session.setColor(stringList(ids), color === null || typeof color === 'string' ? (color as never) : null)
+  )
+  ipcMain.handle('library:flag', (_event, ids: unknown, flag: unknown) =>
+    session.setFlag(stringList(ids), flag === 'pick' || flag === 'reject' ? flag : null)
+  )
+  ipcMain.handle('library:keywords', (_event, ids: unknown, keywords: unknown) =>
+    session.setKeywords(stringList(ids), stringList(keywords))
+  )
+  ipcMain.handle('library:album', (_event, name: unknown) => (typeof name === 'string' ? session.createAlbum(name) : session.getCatalog()))
+  ipcMain.handle('library:albumAdd', (_event, albumId: unknown, ids: unknown) =>
+    isId(albumId) ? session.addToAlbum(albumId, stringList(ids)) : session.getCatalog()
+  )
+  ipcMain.handle('library:smart', (_event, name: unknown, filter: unknown) =>
+    typeof name === 'string' && isRecord(filter) ? session.saveSmartAlbum(name, filter as never) : session.getCatalog()
+  )
+  ipcMain.handle('library:xmp', (_event, enabled: unknown) => session.setXmpSidecars(enabled === true))
+  ipcMain.handle('library:look', (_event, ids: unknown, preset: unknown) =>
+    typeof preset === 'string' ? session.applyLook(stringList(ids), preset) : session.getCatalog()
+  )
   ipcMain.handle('preview', (_event, id: unknown, edits: unknown, maxEdge: unknown, options: unknown) => {
     if (!isId(id) || (edits !== null && !isRecord(edits)) || typeof maxEdge !== 'number') return null
     const extra = isRecord(options) ? options : {}
@@ -360,7 +383,7 @@ function isId(value: unknown): value is string {
 }
 
 function stringList(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > 5000) return []
+  if (!Array.isArray(value) || value.length > 100000) return []
   return value.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length < 4096 && !item.includes('\0'))
 }
 
