@@ -22,7 +22,7 @@ export function suggestSnowEdits(rgb: Buffer, width: number, height: number): Sn
     const max = Math.max(r, g, b)
     const min = Math.min(r, g, b)
     const sat = max > 0.02 ? (max - min) / max : 0
-    if (y > 0.62 && sat < 0.22) {
+    if (y > 0.55 && sat < 0.32) {
       snow += 1
       sumR += r
       sumG += g
