@@ -395,6 +395,8 @@ const PhotoTile = memo(function PhotoTile(props: {
   a.photo.sharpnessScore === b.photo.sharpnessScore &&
   a.photo.developedFrom === b.photo.developedFrom &&
   a.photo.motif === b.photo.motif &&
+  a.photo.rating === b.photo.rating &&
+  a.photo.color === b.photo.color &&
   a.series === b.series
 )
 
