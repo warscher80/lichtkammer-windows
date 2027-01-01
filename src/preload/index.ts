@@ -28,6 +28,10 @@ const api = {
   resetEdits: (id: string): Promise<Catalog> => ipcRenderer.invoke('edits:reset', id),
   restore: (ids: string[]): Promise<Catalog> => ipcRenderer.invoke('photos:restore', ids),
   markBlurry: (ids: string[]): Promise<Catalog> => ipcRenderer.invoke('photos:blurry', ids),
+  selectBest: (): Promise<Catalog> => ipcRenderer.invoke('race:select'),
+  setFavorite: (id: string): Promise<Catalog> => ipcRenderer.invoke('race:favorite', id),
+  trashRejected: (): Promise<Catalog> => ipcRenderer.invoke('race:trash'),
+  snowWhite: (id: string, burst: boolean): Promise<Catalog> => ipcRenderer.invoke('snow:white', id, burst),
   removeFromLibrary: (ids: string[]): Promise<Catalog> => ipcRenderer.invoke('photos:remove', ids),
   preview: (
     id: string,

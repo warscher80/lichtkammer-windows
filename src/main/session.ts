@@ -31,6 +31,9 @@ import {
 import { computeAutoMask, ensureMaskModels, maskToPngDataUrl } from './engine/segment'
 import { buildMaskRaster, decodePreview } from './engine/process'
 import { createMask, type MaskKind } from '../shared/masks'
+import { groupBursts, pickBurst, type RacePhoto } from '../shared/race'
+import { suggestSnowEdits } from '../shared/snow'
+import { scoreThumb } from './engine/raceScore'
 
 /** Erhöhen, wenn sich die Analyse ändert: alte Zwischenspeicher-Einträge werden dann ignoriert. */
 const ANALYSIS_VERSION = 2
@@ -370,6 +373,7 @@ export class Session {
     for (const photo of targets) {
       const motif = await this.motifFor(photo)
       const auto = sanitizeEdits(photo.autoEdits)
+      await this.applySnowIfNeeded(photo, auto)
       photo.edits = {
         ...auto,
         preset: MOTIF_LOOK[motif],
@@ -431,6 +435,121 @@ export class Session {
     await this.persist()
     this.emit('catalog:update', this.catalog)
     return this.catalog
+  }
+
+  /** Skirennen: Serien bilden, beste Aufnahme behalten, unscharfe aussortieren. Dateien bleiben. */
+  async selectBest(): Promise<Catalog> {
+    const photos = this.catalog.photos
+    this.progress({ active: true, phase: 'race', current: 0, total: photos.length, label: 'Beste auswählen' })
+    const scored: RacePhoto[] = []
+    for (let index = 0; index < photos.length; index += 1) {
+      const photo = photos[index]
+      if (photo.raceScore == null) {
+        try {
+          const metrics = await scoreThumb(join(this.thumbDir, `${photo.id}.jpg`), photo.id)
+          photo.raceScore = metrics.score
+        } catch {
+          photo.raceScore = photo.sharpnessScore
+        }
+      }
+      scored.push({
+        id: photo.id,
+        capturedAt: photo.capturedAt,
+        hash: photo.hash,
+        sharpness: photo.sharpness,
+        score: photo.raceScore ?? photo.sharpnessScore
+      })
+      this.progress({
+        active: true,
+        phase: 'race',
+        current: index + 1,
+        total: photos.length,
+        label: photo.fileName
+      })
+    }
+    const byId = new Map(photos.map((photo) => [photo.id, photo]))
+    for (const burst of groupBursts(scored)) {
+      const members = burst.map((id) => scored.find((item) => item.id === id)!).filter(Boolean)
+      const pick = pickBurst(members)
+      for (const id of burst) {
+        const photo = byId.get(id)
+        if (!photo) continue
+        photo.burstId = burst.length > 1 ? burst[0] : undefined
+        photo.favorite = id === pick.favoriteId
+        if (photo.pin) continue
+        photo.pin = id === pick.favoriteId ? 'kept' : pick.rejectIds.includes(id) ? 'blurry' : 'kept'
+      }
+    }
+    this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
+    await this.persist()
+    this.progress(IDLE)
+    this.emit('catalog:update', this.catalog)
+    this.notice('info', 'Beste Aufnahmen ausgewählt. Aussortierte Fotos liegen unter „Aussortiert“, die Dateien bleiben.')
+    return this.catalog
+  }
+
+  async setFavorite(id: string): Promise<Catalog> {
+    const photo = this.catalog.photos.find((item) => item.id === id)
+    if (!photo) return this.catalog
+    const burst = photo.burstId
+    for (const item of this.catalog.photos) {
+      if (burst && item.burstId === burst) {
+        item.favorite = item.id === id
+        item.pin = item.id === id ? 'kept' : item.pin === 'blurry' ? 'blurry' : 'kept'
+      }
+    }
+    photo.favorite = true
+    photo.pin = 'kept'
+    this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
+    await this.persist()
+    this.emit('catalog:update', this.catalog)
+    return this.catalog
+  }
+
+  async trashRejected(): Promise<Catalog> {
+    const rejected = this.catalog.photos.filter((photo) => photo.status === 'blurry' || photo.status === 'duplicate')
+    for (const photo of rejected) {
+      try {
+        await shell.trashItem(photo.sourcePath)
+      } catch {
+        /* Datei bleibt, wenn der Papierkorb sie nicht nimmt */
+      }
+    }
+    const gone = new Set(rejected.map((photo) => photo.id))
+    this.catalog.photos = this.catalog.photos.filter((photo) => !gone.has(photo.id))
+    await this.persist()
+    this.emit('catalog:update', this.catalog)
+    this.notice('info', `${rejected.length} Fotos in den Papierkorb verschoben.`)
+    return this.catalog
+  }
+
+  async snowWhite(id: string, wholeBurst: boolean): Promise<Catalog> {
+    const photo = this.requirePhoto(id)
+    const targets = wholeBurst && photo.burstId
+      ? this.catalog.photos.filter((item) => item.burstId === photo.burstId)
+      : [photo]
+    for (const item of targets) {
+      const edits = cloneEdits(item.edits)
+      await this.applySnowIfNeeded(item, edits, true)
+      item.edits = edits
+    }
+    await this.persist()
+    this.emit('catalog:update', this.catalog)
+    return this.catalog
+  }
+
+  private async applySnowIfNeeded(photo: PhotoRecord, edits: EditParams, force = false): Promise<void> {
+    try {
+      const thumb = await sharp(join(this.thumbDir, `${photo.id}.jpg`)).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      const snow = suggestSnowEdits(thumb.data, thumb.info.width, thumb.info.height)
+      if (!force && snow.snowShare < 0.18) return
+      if (snow.snowShare < 0.08) return
+      edits.temperature = Math.max(-100, Math.min(100, edits.temperature + snow.temperature))
+      edits.tint = Math.max(-100, Math.min(100, edits.tint + snow.tint))
+      edits.exposure = Math.max(-3, Math.min(3, Math.round((edits.exposure + snow.exposure) * 20) / 20))
+    } catch {
+      /* ohne Vorschau keine Schneekorrektur */
+    }
   }
 
   async markBlurry(ids: string[]): Promise<Catalog> {

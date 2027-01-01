@@ -27,6 +27,10 @@ export interface LichtkammerApi {
   resetEdits: (id: string) => Promise<Catalog>
   restore: (ids: string[]) => Promise<Catalog>
   markBlurry: (ids: string[]) => Promise<Catalog>
+  selectBest: () => Promise<Catalog>
+  setFavorite: (id: string) => Promise<Catalog>
+  trashRejected: () => Promise<Catalog>
+  snowWhite: (id: string, burst: boolean) => Promise<Catalog>
   removeFromLibrary: (ids: string[]) => Promise<Catalog>
   preview: (
     id: string,

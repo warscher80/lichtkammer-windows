@@ -22,6 +22,7 @@ interface LibraryViewProps {
   onImportFiles: () => void
   onSamples: () => void
   onAutoPerfect: () => void
+  onSelectBest: () => void
   onSaveAll: () => void
   busy: boolean
 }
@@ -127,6 +128,9 @@ export function LibraryView(props: LibraryViewProps) {
             </div>
             <Button size="lg" onClick={props.onAutoPerfect} disabled={props.busy}>
               <Sparkles className="size-4" /> Automatisch perfekt
+            </Button>
+            <Button size="lg" variant="outline" onClick={props.onSelectBest} disabled={props.busy}>
+              Beste auswählen
             </Button>
             <Button size="lg" variant="outline" onClick={props.onSaveAll} disabled={props.busy}>
               <Save className="size-4" /> Alle sichern

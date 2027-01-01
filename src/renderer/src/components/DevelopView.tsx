@@ -84,6 +84,7 @@ interface DevelopViewProps {
   onCopy: (id: string) => void
   onPaste: (ids: string[]) => void
   onSendTo: (id: string, ids: string[]) => void
+  onSnow: (id: string, burst: boolean) => void
 }
 
 export function DevelopView(props: DevelopViewProps) {
@@ -698,6 +699,12 @@ export function DevelopView(props: DevelopViewProps) {
               <Histogram bins={histogram} />
               <Button variant="outline" className="w-full" onClick={startCrop}>
                 <Crop className="size-4" /> Zuschneiden & Drehen
+              </Button>
+              <Button variant="outline" className="mt-2 w-full" onClick={() => props.onSnow(current.id, false)}>
+                Schnee weiß
+              </Button>
+              <Button variant="quiet" className="mt-1 w-full" onClick={() => props.onSnow(current.id, true)}>
+                Schnee weiß für die Serie
               </Button>
               <Section title="Licht">
                 {LIGHT.map((field) => (

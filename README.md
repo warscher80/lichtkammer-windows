@@ -22,6 +22,7 @@ Windows 10 und 11, 64 Bit. Keine weiteren Programme nötig.
 5. **Masken**: Himmel, Person, Hintergrund oder Pinsel antippen und den Bereich getrennt bearbeiten.
 6. **Entrauschen**: ein Tipp entfernt Korn. **Schärfen** hat Radius, Detail und Maskierung, damit Himmel und Schnee glatt bleiben.
 7. **RAW**: Kamera-RAW wird entwickelt. **Objektivkorrektur** richtet Verzeichnung, Vignette und Farbsäume.
+8. **Beste auswählen**: Serien prüfen, Favorit behalten. **Schnee weiß** macht Schnee hell und neutral.
 6. **Zuschneiden & Drehen**: Seitenverhältnis, Drehen um 90°, Begradigen.
 7. **Alle sichern** schreibt alle behaltenen Fotos als JPEG in einen Ordner.
 

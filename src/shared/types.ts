@@ -164,6 +164,11 @@ export interface PhotoRecord {
   savedKey?: string | null
   /** Erkanntes Motiv (lokal berechnet), daraus der Look-Vorschlag. */
   motif?: 'portrait' | 'landscape' | 'night' | 'other'
+  /** Serie der Skirennen-Auswahl. */
+  burstId?: string
+  /** Bewertung 0–100 für die Auswahl. */
+  raceScore?: number
+  favorite?: boolean
 }
 
 export interface Catalog {
@@ -174,7 +179,7 @@ export interface Catalog {
 
 export interface JobProgress {
   active: boolean
-  phase: 'import' | 'export' | 'copy' | 'mask' | 'idle'
+  phase: 'import' | 'export' | 'copy' | 'mask' | 'race' | 'idle'
   current: number
   total: number
   label: string
