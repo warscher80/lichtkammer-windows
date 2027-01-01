@@ -6,11 +6,14 @@ import type {
   ExportOptions,
   ExportResult,
   JobProgress,
+  MaskOverlayPayload,
+  MaskRasterPayload,
   Notice,
   PreviewPayload,
   Settings,
   UpdateState
 } from '../shared/types'
+import type { MaskKind } from '../shared/masks'
 
 export interface LichtkammerApi {
   getCatalog: () => Promise<Catalog>
@@ -32,6 +35,11 @@ export interface LichtkammerApi {
     options?: { ignoreCrop?: boolean; purpose?: string }
   ) => Promise<PreviewPayload | null>
   lookPreviews: (id: string, edits: EditParams) => Promise<string[] | null>
+  prepareMaskModels: () => Promise<void>
+  createMask: (id: string, kind: MaskKind) => Promise<Catalog>
+  maskOverlay: (id: string, maskId: string, maxEdge: number) => Promise<MaskOverlayPayload | null>
+  maskRaster: (id: string, maskId: string, maxEdge: number, ignoreCrop?: boolean) => Promise<MaskRasterPayload | null>
+  readLicenses: () => Promise<string>
   saveAll: () => Promise<ExportResult | null>
   chooseOutputDir: () => Promise<string | null>
   exportPhotos: (options: ExportOptions) => Promise<ExportResult>
@@ -46,6 +54,7 @@ export interface LichtkammerApi {
   installUpdate: () => Promise<void>
   onUpdateState: (callback: (state: UpdateState) => void) => () => void
   onExportRequest: (callback: () => void) => () => void
+  onLicensesRequest: (callback: () => void) => () => void
 }
 
 declare global {

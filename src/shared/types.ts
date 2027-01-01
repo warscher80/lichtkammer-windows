@@ -1,3 +1,18 @@
+import { cloneMasks, maskListKey, sanitizeMasks, type PhotoMask } from './masks'
+
+export type { BrushMode, BrushPoint, BrushStroke, MaskAdjustments, MaskKind, PhotoMask } from './masks'
+export {
+  MASK_ADJUST_KEYS,
+  MASK_KIND_LABEL,
+  NEUTRAL_MASK_ADJUSTMENTS,
+  cloneMasks,
+  createMask,
+  defaultMaskName,
+  hasActiveMasks,
+  maskListKey,
+  sanitizeMasks
+} from './masks'
+
 export type PhotoStatus = 'kept' | 'blurry' | 'duplicate'
 export type Pin = 'kept' | 'blurry'
 export type DevelopedFrom = 'sensor' | 'raster' | 'embedded-preview'
@@ -38,6 +53,8 @@ export interface EditParams {
   /** Begradigen in Grad, -45…45. */
   straighten: number
   crop: CropRect | null
+  /** Lokale Masken mit eigenen Reglern. Fehlt in älteren Katalogen. */
+  masks: PhotoMask[]
 }
 
 export type ScalarKey =
@@ -127,7 +144,7 @@ export interface Catalog {
 
 export interface JobProgress {
   active: boolean
-  phase: 'import' | 'export' | 'copy' | 'idle'
+  phase: 'import' | 'export' | 'copy' | 'mask' | 'idle'
   current: number
   total: number
   label: string
@@ -151,6 +168,22 @@ export interface UpdateState {
 export interface Notice {
   kind: 'info' | 'error'
   message: string
+}
+
+export interface MaskOverlayPayload {
+  maskId: string
+  width: number
+  height: number
+  /** Graustufen-PNG als Data-URL, weiß = Maske. */
+  dataUrl: string
+}
+
+export interface MaskRasterPayload {
+  maskId: string
+  width: number
+  height: number
+  /** Graustufen, eine Zahl je Pixel, 0–255. */
+  data: Uint8Array
 }
 
 export interface PreviewPayload {
@@ -211,7 +244,8 @@ export const NEUTRAL_EDITS: EditParams = {
   presetStrength: 100,
   rotate: 0,
   straighten: 0,
-  crop: null
+  crop: null,
+  masks: []
 }
 
 export function cloneEdits(edits: EditParams): EditParams {
@@ -220,7 +254,8 @@ export function cloneEdits(edits: EditParams): EditParams {
     hslHue: [...edits.hslHue],
     hslSat: [...edits.hslSat],
     hslLum: [...edits.hslLum],
-    crop: edits.crop ? { ...edits.crop } : null
+    crop: edits.crop ? { ...edits.crop } : null,
+    masks: cloneMasks(edits.masks)
   }
 }
 
@@ -270,6 +305,7 @@ export function sanitizeEdits(input: unknown): EditParams {
     const full = x < 0.0005 && y < 0.0005 && w > 0.9995 && h > 0.9995
     next.crop = full ? null : { x: round(x), y: round(y), w: round(w), h: round(h) }
   }
+  next.masks = sanitizeMasks(source.masks)
   return next
 }
 
@@ -285,7 +321,8 @@ export function editKey(edits: EditParams): string {
     edits.preset ? edits.presetStrength : 100,
     edits.rotate,
     edits.straighten,
-    edits.crop
+    edits.crop,
+    maskListKey(edits.masks)
   ])
   let hash = 0x811c9dc5
   for (let index = 0; index < text.length; index += 1) {
@@ -293,6 +330,10 @@ export function editKey(edits: EditParams): string {
     hash = Math.imul(hash, 0x01000193)
   }
   return (hash >>> 0).toString(36) + text.length.toString(36)
+}
+
+export function withMasks(edits: EditParams, masks: PhotoMask[] | undefined): EditParams {
+  return { ...cloneEdits(edits), masks: sanitizeMasks(masks) }
 }
 
 export function hasColorWork(edits: EditParams): boolean {

@@ -21,6 +21,10 @@ extraResources:
     filter:
       - '**/*'
       - '!QUELLEN.md'
+  - from: resources/licenses
+    to: licenses
+    filter:
+      - '**/*'
 
 asarUnpack:
   - '**/*.node'
@@ -28,6 +32,7 @@ asarUnpack:
   - '**/node_modules/sharp/**/*'
   - '**/node_modules/@img/**/*'
   - '**/node_modules/flashraw/**/*'
+  - '**/node_modules/onnxruntime-node/**/*'
 
 # Signatur nur über Umgebungsvariablen, ohne Secrets im Repo.
 # Windows: CSC_LINK (pfx oder base64) und CSC_KEY_PASSWORD.

@@ -10,6 +10,7 @@ import { collectImages, copyCulledFiles } from './engine/files'
 import { SupersededError, type ImagePool, type RawPreview } from './pool'
 import {
   cloneEdits,
+  cloneMasks,
   sanitizeEdits,
   DEFAULT_SETTINGS,
   editKey,
@@ -23,8 +24,13 @@ import {
   type Notice,
   type PhotoRecord,
   type PreviewPayload,
-  type Settings
+  type Settings,
+  type MaskOverlayPayload,
+  type MaskRasterPayload
 } from '../shared/types'
+import { computeAutoMask, ensureMaskModels, maskToPngDataUrl } from './engine/segment'
+import { buildMaskRaster, decodePreview } from './engine/process'
+import { createMask, type MaskKind } from '../shared/masks'
 
 /** Erhöhen, wenn sich die Analyse ändert: alte Zwischenspeicher-Einträge werden dann ignoriert. */
 const ANALYSIS_VERSION = 2
@@ -300,7 +306,7 @@ export class Session {
   async applyAuto(id: string): Promise<Catalog> {
     const photo = this.catalog.photos.find((item) => item.id === id)
     if (!photo) return this.catalog
-    // Automatik für Licht und Farbe; Look, Drehung und Zuschnitt bleiben.
+    // Automatik für Licht und Farbe; Look, Drehung, Zuschnitt und Masken bleiben.
     const auto = sanitizeEdits(photo.autoEdits)
     photo.edits = {
       ...auto,
@@ -308,7 +314,8 @@ export class Session {
       presetStrength: photo.edits.presetStrength,
       rotate: photo.edits.rotate,
       straighten: photo.edits.straighten,
-      crop: photo.edits.crop
+      crop: photo.edits.crop,
+      masks: photo.edits.masks
     }
     await this.persist()
     this.emit('catalog:update', this.catalog)
@@ -361,7 +368,8 @@ export class Session {
         presetStrength: 70,
         rotate: photo.edits.rotate,
         straighten: photo.edits.straighten,
-        crop: photo.edits.crop
+        crop: photo.edits.crop,
+        masks: photo.edits.masks
       }
     }
     await this.persist()
@@ -376,7 +384,13 @@ export class Session {
     const clean = sanitizeEdits(source)
     for (const photo of this.catalog.photos) {
       if (!wanted.has(photo.id)) continue
-      photo.edits = { ...clean, rotate: photo.edits.rotate, straighten: photo.edits.straighten, crop: photo.edits.crop }
+      photo.edits = {
+        ...clean,
+        rotate: photo.edits.rotate,
+        straighten: photo.edits.straighten,
+        crop: photo.edits.crop,
+        masks: cloneMasks(clean.masks)
+      }
     }
     await this.persist()
     this.emit('catalog:update', this.catalog)
@@ -442,7 +456,9 @@ export class Session {
           maxEdge: clamp(Math.round(maxEdge), 200, 4096),
           format: 'jpeg',
           quality: 84,
-          ignoreCrop: options.ignoreCrop === true
+          ignoreCrop: options.ignoreCrop === true,
+          photoId: photo.id,
+          overlay: options.purpose === 'main'
         },
         { affinity: photo.sourcePath, supersede: `preview:${purpose}` }
       )
@@ -488,7 +504,7 @@ export class Session {
     const photo = this.requirePhoto(id)
     try {
       const buffers = await this.pool.looks(
-        { filePath: photo.sourcePath, edits: sanitizeEdits(edits), edge: 220 },
+        { filePath: photo.sourcePath, edits: sanitizeEdits(edits), edge: 220, photoId: photo.id },
         { affinity: photo.sourcePath, supersede: 'looks' }
       )
       return buffers.map((buffer) => `data:image/jpeg;base64,${buffer.toString('base64')}`)
@@ -531,7 +547,7 @@ export class Session {
     }
     try {
       const rendered = await this.pool.render(
-        { filePath: photo.sourcePath, edits, maxEdge: 480, format: 'jpeg', quality: 78 },
+        { filePath: photo.sourcePath, edits, maxEdge: 480, format: 'jpeg', quality: 78, photoId: photo.id },
         { affinity: photo.sourcePath, supersede: `thumb:${photo.id}` }
       )
       void writeFile(file, rendered.buffer)
@@ -603,7 +619,8 @@ export class Session {
               edits: photo.edits,
               maxEdge: 0,
               format: options.format,
-              quality: options.quality
+              quality: options.quality,
+              photoId: photo.id
             })
             await writeFile(target, rendered.buffer)
             files.push(target)
@@ -664,6 +681,78 @@ export class Session {
       const source = resolve(photo.sourcePath)
       return resolved === source || resolved === dirname(source)
     })
+  }
+
+  async prepareMaskModels(): Promise<void> {
+    this.progress({ active: true, phase: 'mask', current: 0, total: 1, label: 'Masken-Modelle werden vorbereitet' })
+    try {
+      await ensureMaskModels((current, total, label) => {
+        this.progress({ active: true, phase: 'mask', current, total, label })
+      })
+    } finally {
+      this.progress(IDLE)
+    }
+  }
+
+  async createAutoMask(id: string, kind: MaskKind): Promise<Catalog> {
+    const photo = this.requirePhoto(id)
+    if (kind !== 'brush') {
+      this.progress({
+        active: true,
+        phase: 'mask',
+        current: 0,
+        total: 1,
+        label: kind === 'sky' ? 'Himmel wird erkannt' : 'Motiv wird erkannt'
+      })
+      try {
+        if (kind !== 'sky') await this.prepareMaskModels()
+        const preview = await decodePreview(photo.sourcePath, 1200)
+        await computeAutoMask({
+          photoId: photo.id,
+          kind,
+          rgb: preview.data,
+          width: preview.width,
+          height: preview.height,
+          onProgress: (current, total, label) => {
+            this.progress({ active: true, phase: 'mask', current, total, label })
+          }
+        })
+      } finally {
+        this.progress(IDLE)
+      }
+    }
+    const mask = createMask(kind, photo.edits.masks ?? [], randomUUID())
+    photo.edits = { ...sanitizeEdits(photo.edits), masks: [...(photo.edits.masks ?? []), mask] }
+    await this.persist()
+    this.emit('catalog:update', this.catalog)
+    return this.catalog
+  }
+
+  async maskOverlay(id: string, maskId: string, maxEdge: number): Promise<MaskOverlayPayload | null> {
+    const raster = await this.maskRaster(id, maskId, maxEdge, false)
+    if (!raster) return null
+    return {
+      maskId,
+      width: raster.width,
+      height: raster.height,
+      dataUrl: await maskToPngDataUrl({ data: raster.data, width: raster.width, height: raster.height })
+    }
+  }
+
+  async maskRaster(id: string, maskId: string, maxEdge: number, ignoreCrop: boolean): Promise<MaskRasterPayload | null> {
+    const photo = this.requirePhoto(id)
+    const mask = (photo.edits.masks ?? []).find((item) => item.id === maskId)
+    if (!mask) return null
+    const built = await buildMaskRaster({
+      filePath: photo.sourcePath,
+      photoId: photo.id,
+      mask,
+      edits: photo.edits,
+      maxEdge: clamp(Math.round(maxEdge), 320, 4096),
+      ignoreCrop
+    })
+    if (!built) return null
+    return { maskId, width: built.width, height: built.height, data: built.data }
   }
 
   cancel(): void {

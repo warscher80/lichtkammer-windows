@@ -9,6 +9,7 @@ import { runPerfTest } from './perf'
 import { runImportBench, runSmokeTest } from './smoke'
 import { Updater } from './updater'
 import type { EditParams, ExportOptions, Settings } from '../shared/types'
+import type { MaskKind } from '../shared/masks'
 
 let mainWindow: BrowserWindow | null = null
 // Vorschaubilder kommen über lkthumb://, damit die Oberfläche sie träge und ohne base64 lädt.
@@ -38,6 +39,7 @@ if (perfDir) app.setPath('userData', join(perfDir, 'userdata'))
 if (gpuDir) app.setPath('userData', join(gpuDir, 'userdata'))
 // Ohne Grafikkarte (Server, virtuelle Maschine) rechnet WebGL in Software weiter.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
+process.env.LICHTKAMMER_USER_DATA = app.getPath('userData')
 const pool = new ImagePool()
 const session = new Session(
   pool,
@@ -118,6 +120,7 @@ function buildMenu(): void {
       label: 'Hilfe',
       submenu: [
         { label: 'Nach Updates suchen', click: () => void updater.check(true) },
+        { label: 'Lizenzen der Masken-Modelle', click: () => mainWindow?.webContents.send('menu:licenses') },
         { label: `Version ${app.getVersion()}`, enabled: false }
       ]
     },
@@ -275,6 +278,36 @@ function registerIpc(): void {
   ipcMain.handle('looks', (_event, id: unknown, edits: unknown) => {
     if (!isId(id) || !isRecord(edits)) return null
     return session.lookPreviews(id, edits as unknown as EditParams)
+  })
+  ipcMain.handle('masks:prepare', () => session.prepareMaskModels())
+  ipcMain.handle('masks:create', (_event, id: unknown, kind: unknown) => {
+    if (!isId(id) || (kind !== 'sky' && kind !== 'subject' && kind !== 'background' && kind !== 'brush')) {
+      return session.getCatalog()
+    }
+    return session.createAutoMask(id, kind as MaskKind)
+  })
+  ipcMain.handle('masks:overlay', (_event, id: unknown, maskId: unknown, maxEdge: unknown) => {
+    if (!isId(id) || typeof maskId !== 'string' || typeof maxEdge !== 'number') return null
+    return session.maskOverlay(id, maskId, maxEdge)
+  })
+  ipcMain.handle('masks:raster', (_event, id: unknown, maskId: unknown, maxEdge: unknown, ignoreCrop: unknown) => {
+    if (!isId(id) || typeof maskId !== 'string' || typeof maxEdge !== 'number') return null
+    return session.maskRaster(id, maskId, maxEdge, ignoreCrop === true)
+  })
+  ipcMain.handle('licenses:read', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const candidates = [
+      join(app.getAppPath(), 'resources', 'licenses', 'MODELLE.md'),
+      join(process.resourcesPath, 'licenses', 'MODELLE.md')
+    ]
+    for (const file of candidates) {
+      try {
+        return await readFile(file, 'utf8')
+      } catch {
+        /* nächster Pfad */
+      }
+    }
+    return 'Lizenzhinweise wurden nicht gefunden.'
   })
   ipcMain.handle('save:all', () => session.saveAll())
   ipcMain.handle('dialog:directory', () => session.chooseOutputDir())

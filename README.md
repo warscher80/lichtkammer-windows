@@ -19,8 +19,9 @@ Windows 10 und 11, 64 Bit. Keine weiteren Programme nötig.
 2. **Doppelklick** auf ein Foto öffnet „Bearbeiten“.
 3. Unten einen **Look** antippen (Automatik, Natürlich, Lebendig, Schwarzweiß, Film, Porträt, Landschaft, Nacht, Kühl, Warm, Dramatisch, Vintage) und mit **Stärke** dosieren.
 4. Feinschliff rechts: Belichtung, Kontrast, Lichter, Tiefen, Weiß, Schwarz, Temperatur, Tönung (mit Auto-Weißabgleich), Dynamik, Sättigung, Farben einzeln (8 Farbbereiche), Klarheit, Schärfen, Rauschen, Himmel verbessern.
-5. **Zuschneiden & Drehen**: Seitenverhältnis, Drehen um 90°, Begradigen.
-6. **Alle sichern** schreibt alle behaltenen Fotos als JPEG in einen Ordner.
+5. **Masken**: Himmel, Person, Hintergrund oder Pinsel antippen und den Bereich getrennt bearbeiten.
+6. **Zuschneiden & Drehen**: Seitenverhältnis, Drehen um 90°, Begradigen.
+7. **Alle sichern** schreibt alle behaltenen Fotos als JPEG in einen Ordner.
 
 Zoom mit dem Mausrad, Doppelklick für 100 %, Bild mit der Maus verschieben. „Vorher/Nachher“ zeigt den Vergleich, die Taste **V** gedrückt halten zeigt das Original.
 

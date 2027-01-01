@@ -1,5 +1,6 @@
 import { skyMask } from '../../../../shared/develop'
-import { BLUR_FRAGMENT, DETAIL_FRAGMENT, IMAGE_FRAGMENT, VERTEX } from './shaders'
+import { BLUR_FRAGMENT, DETAIL_FRAGMENT, IMAGE_FRAGMENT, MASK_FRAGMENT, VERTEX } from './shaders'
+import { buildMaskChannelLut, isNeutralAdjustments, type PhotoMask } from '../../../../shared/masks'
 import { detailSigma, type GpuParams } from './params'
 
 export interface SourceTexture {
@@ -43,15 +44,42 @@ export interface DrawOptions {
   sigma?: number
   /** Sky-Maske (Ausgabebild) vorhanden. */
   skyTexture?: WebGLTexture | null
+  /** Lokale Masken (Textur + Regler), nacheinander. */
+  masks?: GpuMask[]
   /** Ergebnis in einen Zwischenspeicher statt auf die Zeichenfläche (Tests, Auslesen). */
   toTarget?: string
   /** Position im Ziel (Viewport), für Vorschaukacheln. */
   viewport?: [number, number, number, number]
 }
 
+export interface GpuMask {
+  texture: WebGLTexture
+  lut: Uint8Array
+  satMul: number
+  overlay: boolean
+}
+
 type Program = {
   program: WebGLProgram
   uniforms: Record<string, WebGLUniformLocation | null>
+}
+
+export function maskLut(mask: PhotoMask): Uint8Array {
+  const lutR = buildMaskChannelLut(mask.adjustments, 'r')
+  const lutG = buildMaskChannelLut(mask.adjustments, 'g')
+  const lutB = buildMaskChannelLut(mask.adjustments, 'b')
+  const lut = new Uint8Array(256 * 4)
+  for (let index = 0; index < 256; index += 1) {
+    lut[index * 4] = lutR[index]
+    lut[index * 4 + 1] = lutG[index]
+    lut[index * 4 + 2] = lutB[index]
+    lut[index * 4 + 3] = 255
+  }
+  return lut
+}
+
+export function maskNeedsPass(mask: PhotoMask): boolean {
+  return mask.visible && (mask.overlay || !isNeutralAdjustments(mask.adjustments) || mask.kind === 'brush')
 }
 
 const BACKGROUND: [number, number, number] = [0x0b / 255, 0x0c / 255, 0x0e / 255]
@@ -66,7 +94,9 @@ export class GpuPipeline {
   private image: Program
   private blur: Program
   private detail: Program
+  private maskPass: Program
   private lutTexture: WebGLTexture
+  private maskLutTexture: WebGLTexture
   private emptySky: WebGLTexture
   private targets = new Map<string, Target>()
   private vao: WebGLVertexArrayObject
@@ -99,8 +129,10 @@ export class GpuPipeline {
     ])
     this.blur = this.compile(BLUR_FRAGMENT, ['uTex', 'uDir', 'uSigma', 'uFlipY'])
     this.detail = this.compile(DETAIL_FRAGMENT, ['uColor', 'uBlur', 'uClarity', 'uSharpen', 'uNoise', 'uFlipY'])
+    this.maskPass = this.compile(MASK_FRAGMENT, ['uColor', 'uMask', 'uLut', 'uSatMul', 'uOverlay', 'uOn', 'uOut', 'uBox', 'uZoom', 'uPan', 'uFlipY'])
     this.vao = gl.createVertexArray() as WebGLVertexArrayObject
     this.lutTexture = this.makeTexture(256, 1, gl.RGBA8, gl.RGBA, null, gl.NEAREST)
+    this.maskLutTexture = this.makeTexture(256, 1, gl.RGBA8, gl.RGBA, null, gl.NEAREST)
     this.emptySky = this.makeTexture(1, 1, gl.R8, gl.RED, new Uint8Array([0]), gl.LINEAR)
     canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault()
@@ -219,8 +251,10 @@ export class GpuPipeline {
     const { src, params, width, height } = options
     const flip = options.toTarget ? 1 : 0
     const wantDetail = options.detail !== false && params.detail && !options.geometryOnly && !options.original
+    const masks = !options.geometryOnly && !options.original ? (options.masks ?? []) : []
     const view: View = options.view ?? { box: [0, 0, width, height], zoom: 1, pan: [0, 0] }
-    const imageDest = wantDetail ? this.target('color', width, height) : options.toTarget ? this.target(options.toTarget, width, height) : null
+    const later = wantDetail || masks.length > 0
+    const imageDest = later ? this.target('color', width, height) : options.toTarget ? this.target(options.toTarget, width, height) : null
 
     // 1) Geometrie + Farbe
     const image = this.image
@@ -259,7 +293,8 @@ export class GpuPipeline {
     gl.uniform1f(u.uFlipY, flip)
     this.fill(width, height, imageDest ? imageDest.framebuffer : null, imageDest ? undefined : options.viewport)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    if (!wantDetail) return
+    if (!later) return
+    let current = imageDest as Target
 
     // 2) Weichzeichnen (waagerecht, senkrecht)
     const sigma = options.sigma ?? detailSigma(width, height)
@@ -279,18 +314,56 @@ export class GpuPipeline {
     gl.drawArrays(gl.TRIANGLES, 0, 3)
 
     // 3) Details zusammenführen
-    const dest = options.toTarget ? this.target(options.toTarget, width, height) : null
-    gl.useProgram(this.detail.program)
-    gl.uniform1i(this.detail.uniforms.uColor, 0)
-    gl.uniform1i(this.detail.uniforms.uBlur, 1)
-    gl.uniform1f(this.detail.uniforms.uClarity, params.clarity)
-    gl.uniform1f(this.detail.uniforms.uSharpen, params.sharpen)
-    gl.uniform1f(this.detail.uniforms.uNoise, params.noise)
-    gl.uniform1f(this.detail.uniforms.uFlipY, flip)
-    this.bind(0, (imageDest as Target).texture)
-    this.bind(1, blurB.texture)
-    this.fill(width, height, dest ? dest.framebuffer : null, dest ? undefined : options.viewport)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (wantDetail) {
+      const detailDest = masks.length > 0 ? this.target('detail', width, height) : options.toTarget ? this.target(options.toTarget, width, height) : null
+      gl.useProgram(this.detail.program)
+      gl.uniform1i(this.detail.uniforms.uColor, 0)
+      gl.uniform1i(this.detail.uniforms.uBlur, 1)
+      gl.uniform1f(this.detail.uniforms.uClarity, params.clarity)
+      gl.uniform1f(this.detail.uniforms.uSharpen, params.sharpen)
+      gl.uniform1f(this.detail.uniforms.uNoise, params.noise)
+      gl.uniform1f(this.detail.uniforms.uFlipY, flip)
+      this.bind(0, current.texture)
+      this.bind(1, blurB.texture)
+      this.fill(width, height, detailDest ? detailDest.framebuffer : null, detailDest ? undefined : options.viewport)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      if (detailDest) current = detailDest
+      else return
+    }
+
+    for (let index = 0; index < masks.length; index += 1) {
+      const mask = masks[index]
+      const last = index === masks.length - 1
+      const dest = last ? (options.toTarget ? this.target(options.toTarget, width, height) : null) : this.target(index % 2 === 0 ? 'maskA' : 'maskB', width, height)
+      gl.useProgram(this.maskPass.program)
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, this.maskLutTexture)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, mask.lut)
+      gl.uniform1i(this.maskPass.uniforms.uColor, 0)
+      gl.uniform1i(this.maskPass.uniforms.uMask, 1)
+      gl.uniform1i(this.maskPass.uniforms.uLut, 2)
+      gl.uniform1f(this.maskPass.uniforms.uSatMul, mask.satMul)
+      gl.uniform1f(this.maskPass.uniforms.uOverlay, mask.overlay ? 1 : 0)
+      gl.uniform1f(this.maskPass.uniforms.uOn, 1)
+      gl.uniform2f(this.maskPass.uniforms.uOut, width, height)
+      gl.uniform4f(this.maskPass.uniforms.uBox, view.box[0], view.box[1], view.box[2], view.box[3])
+      gl.uniform1f(this.maskPass.uniforms.uZoom, view.zoom)
+      gl.uniform2f(this.maskPass.uniforms.uPan, view.pan[0], view.pan[1])
+      gl.uniform1f(this.maskPass.uniforms.uFlipY, flip)
+      this.bind(0, current.texture)
+      this.bind(1, mask.texture)
+      this.fill(width, height, dest ? dest.framebuffer : null, dest ? undefined : options.viewport)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      if (dest) current = dest
+    }
+    if (masks.length === 0 && !wantDetail) {
+      /* already drawn */
+    }
+  }
+
+  uploadMask(data: Uint8Array, width: number, height: number): WebGLTexture {
+    return this.makeTexture(width, height, this.gl.R8, this.gl.RED, data, this.gl.LINEAR)
   }
 
   /** Liest einen Zwischenspeicher als RGBA (oberste Zeile zuerst). */
@@ -337,12 +410,12 @@ export class GpuPipeline {
   }
 
   /** Histogramm (48 Klassen der Helligkeit) wie auf der CPU, aus einer kleinen Berechnung. */
-  histogram(src: SourceTexture, params: GpuParams, sky: WebGLTexture | null): number[] {
+  histogram(src: SourceTexture, params: GpuParams, sky: WebGLTexture | null, masks: GpuMask[] = []): number[] {
     const long = 256
     const ratio = params.outWidth / params.outHeight
     const width = ratio >= 1 ? long : Math.max(1, Math.round(long * ratio))
     const height = ratio >= 1 ? Math.max(1, Math.round(long / ratio)) : long
-    this.draw({ src, params, width, height, detail: false, skyTexture: sky, toTarget: 'hist' })
+    this.draw({ src, params, width, height, detail: false, skyTexture: sky, masks, toTarget: 'hist' })
     const rgba = this.read('hist', width, height)
     const bins = new Array<number>(48).fill(0)
     for (let index = 0; index < rgba.length; index += 4) {

@@ -18,7 +18,7 @@ export function formatSigned(value: number): string {
   return rounded.toLocaleString('de-DE')
 }
 
-export function formatEdit(key: ScalarKey | 'presetStrength' | 'straighten', value: number): string {
+export function formatEdit(key: ScalarKey | 'presetStrength' | 'straighten' | 'mask', value: number): string {
   if (key === 'exposure') return formatExposure(value)
   if (key === 'presetStrength') return `${Math.round(value)} %`
   if (key === 'straighten') return formatDegrees(value)

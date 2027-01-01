@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, Crop, Maximize, RotateCcw, RotateCw, Sparkles, Sun, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
-import type { CropRect, EditParams, PhotoRecord, ScalarKey } from '../../../shared/types'
+import type { CropRect, EditParams, MaskKind, PhotoMask, PhotoRecord, ScalarKey } from '../../../shared/types'
+import { MaskPanel } from '@renderer/components/MaskPanel'
 import { BAND_COLORS, BAND_NAMES, cloneEdits, editKey, NEUTRAL_EDITS } from '../../../shared/types'
 import { AUTOMATIC_LOOK, LOOKS } from '../../../shared/looks'
 import { MOTIF_LABELS, MOTIF_LOOK } from '../../../shared/motif'
@@ -95,6 +96,11 @@ export function DevelopView(props: DevelopViewProps) {
   const [stage, setStage] = useState({ width: 800, height: 600 })
   const [looks, setLooks] = useState<string[]>([])
   const [picked, setPicked] = useState<string[]>([])
+  const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null)
+  const [creatingMask, setCreatingMask] = useState(false)
+  const [brushMode, setBrushMode] = useState<'add' | 'erase'>('add')
+  const [brushRadius, setBrushRadius] = useState(0.045)
+  const [painting, setPainting] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const gpuHost = useMemo(() => getEngine(), [])
   const gpu = gpuHost?.engine ?? null
@@ -141,6 +147,7 @@ export function DevelopView(props: DevelopViewProps) {
     setAfter(null)
     setBefore('')
     setLooks([])
+    setSelectedMaskId(photo?.edits.masks?.[0]?.id ?? null)
   }, [photo?.id])
 
   // Vorher-Bild: Original ohne Farbe, aber mit gleichem Zuschnitt.
@@ -445,6 +452,25 @@ export function DevelopView(props: DevelopViewProps) {
         }}
         onPointerDown={(event) => {
           const element = event.target as HTMLElement
+          const brushMask = current.edits.masks?.find((mask) => mask.id === selectedMaskId && mask.kind === 'brush')
+          if (brushMask && !cropMode) {
+            const point = stagePoint(event.clientX, event.clientY, stageRef.current, fitted, zoom, pan)
+            if (!point) return
+            event.currentTarget.setPointerCapture(event.pointerId)
+            setPainting(true)
+            const stroke = { mode: brushMode, radius: brushRadius, points: [point] }
+            props.onEdit(
+              current.id,
+              {
+                ...current.edits,
+                masks: current.edits.masks.map((item) =>
+                  item.id === brushMask.id ? { ...item, strokes: [...item.strokes, stroke] } : item
+                )
+              },
+              true
+            )
+            return
+          }
           if (cropMode || zoom <= 1 || element.dataset.handle || element.closest('button')) return
           const startX = event.clientX
           const startY = event.clientY
@@ -458,6 +484,27 @@ export function DevelopView(props: DevelopViewProps) {
           }
           target.addEventListener('pointermove', move)
           target.addEventListener('pointerup', stop)
+        }}
+        onPointerMove={(event) => {
+          if (!painting) return
+          const brushMask = current.edits.masks?.find((mask) => mask.id === selectedMaskId && mask.kind === 'brush')
+          if (!brushMask || brushMask.strokes.length === 0) return
+          const point = stagePoint(event.clientX, event.clientY, stageRef.current, fitted, zoom, pan)
+          if (!point) return
+          const strokes = brushMask.strokes.map((stroke, index) =>
+            index === brushMask.strokes.length - 1 ? { ...stroke, points: [...stroke.points, point] } : stroke
+          )
+          props.onEdit(
+            current.id,
+            { ...current.edits, masks: current.edits.masks.map((item) => (item.id === brushMask.id ? { ...item, strokes } : item)) },
+            true
+          )
+        }}
+        onPointerUp={() => {
+          if (painting) {
+            setPainting(false)
+            setScrubbing(false)
+          }
         }}
       >
         {!gpu && after && (
@@ -702,6 +749,35 @@ export function DevelopView(props: DevelopViewProps) {
                   <FieldRow key={field.key} field={field} photo={current} onScrub={setScrubbing} onChange={setField} />
                 ))}
               </Section>
+              <MaskPanel
+                photo={current}
+                selectedId={selectedMaskId}
+                brushMode={brushMode}
+                brushRadius={brushRadius}
+                creating={creatingMask}
+                onSelect={setSelectedMaskId}
+                onBrushMode={setBrushMode}
+                onBrushRadius={setBrushRadius}
+                onScrub={setScrubbing}
+                onChange={(masks: PhotoMask[], dragging: boolean) =>
+                  props.onEdit(current.id, { ...current.edits, masks }, dragging)
+                }
+                onCreate={(kind: MaskKind) => {
+                  setCreatingMask(true)
+                  void window.api
+                    .createMask(current.id, kind)
+                    .then((catalog) => {
+                      const next = catalog.photos.find((item) => item.id === current.id)
+                      const created = next?.edits.masks?.at(-1)
+                      if (created) setSelectedMaskId(created.id)
+                      if (next) props.onEdit(current.id, next.edits, false)
+                    })
+                    .catch((error: unknown) => {
+                      console.error(error)
+                    })
+                    .finally(() => setCreatingMask(false))
+                }}
+              />
               <Section title="Smarte Bereiche">
                 <label className="flex cursor-pointer items-center justify-between rounded-lg bg-black/25 px-3 py-2.5 text-[13px]">
                   <span>Himmel verbessern</span>
@@ -855,6 +931,26 @@ const StripThumb = memo(function StripThumb(props: {
     </button>
   )
 })
+
+function stagePoint(
+  clientX: number,
+  clientY: number,
+  stage: HTMLDivElement | null,
+  box: { left: number; top: number; width: number; height: number },
+  zoom: number,
+  pan: { x: number; y: number }
+): { x: number; y: number } | null {
+  if (!stage) return null
+  const bounds = stage.getBoundingClientRect()
+  const cx = bounds.left + bounds.width / 2
+  const cy = bounds.top + bounds.height / 2
+  const x = (clientX - cx - pan.x) / zoom + bounds.width / 2
+  const y = (clientY - cy - pan.y) / zoom + bounds.height / 2
+  const nx = (x - box.left) / box.width
+  const ny = (y - box.top) / box.height
+  if (nx < 0 || ny < 0 || nx > 1 || ny > 1) return null
+  return { x: nx, y: ny }
+}
 
 function aspectRatioFor(
   aspect: string,

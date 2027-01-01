@@ -21,6 +21,8 @@ interface RenderMessage {
   format: 'jpeg' | 'png'
   quality: number
   ignoreCrop?: boolean
+  photoId?: string
+  overlay?: boolean
 }
 
 interface LooksMessage {
@@ -29,6 +31,7 @@ interface LooksMessage {
   filePath: string
   edits: EditParams
   edge: number
+  photoId?: string
 }
 
 interface DecodeMessage {
@@ -75,7 +78,7 @@ async function handle(message: WorkerMessage): Promise<void> {
       return
     }
     if (message.type === 'looks') {
-      const result = await renderLooks({ filePath: message.filePath, edits: message.edits, edge: message.edge })
+      const result = await renderLooks({ filePath: message.filePath, edits: message.edits, edge: message.edge, photoId: message.photoId })
       parentPort?.postMessage({ id: message.id, ok: true, type: 'looks', result })
       return
     }
@@ -85,7 +88,9 @@ async function handle(message: WorkerMessage): Promise<void> {
       maxEdge: message.maxEdge,
       format: message.format,
       quality: message.quality,
-      ignoreCrop: message.ignoreCrop
+      ignoreCrop: message.ignoreCrop,
+      photoId: message.photoId,
+      overlay: message.overlay
     })
     parentPort?.postMessage({ id: message.id, ok: true, type: 'render', result })
   } catch (error) {

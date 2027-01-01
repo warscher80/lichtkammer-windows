@@ -17,6 +17,8 @@ interface RenderPayload {
   format: 'jpeg' | 'png'
   quality: number
   ignoreCrop?: boolean
+  photoId?: string
+  overlay?: boolean
 }
 
 interface LooksPayload {
@@ -24,6 +26,7 @@ interface LooksPayload {
   filePath: string
   edits: EditParams
   edge: number
+  photoId?: string
 }
 
 interface DecodePayload {
@@ -178,6 +181,8 @@ export class ImagePool {
       format: 'jpeg' | 'png'
       quality: number
       ignoreCrop?: boolean
+      photoId?: string
+      overlay?: boolean
     },
     queue: EnqueueOptions = {}
   ): Promise<RenderResult> {
@@ -205,7 +210,7 @@ export class ImagePool {
     return response.result
   }
 
-  looks(options: { filePath: string; edits: EditParams; edge: number }, queue: EnqueueOptions = {}): Promise<Buffer[]> {
+  looks(options: { filePath: string; edits: EditParams; edge: number; photoId?: string }, queue: EnqueueOptions = {}): Promise<Buffer[]> {
     if (!this.enabled || this.slots.length === 0) return renderLooks(options)
     return withTimeout(this.enqueue({ type: 'looks', ...options }, queue), 120_000).then((response) => {
       if (!response.ok || response.type !== 'looks') {
