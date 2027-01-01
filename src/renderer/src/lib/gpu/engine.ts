@@ -1,6 +1,6 @@
 import { LOOKS } from '../../../../shared/looks'
 import { editKey, type EditParams } from '../../../../shared/types'
-import { GpuPipeline, type SourceTexture } from './pipeline'
+import { GpuPipeline, maskLut, maskNeedsPass, type GpuMask, type SourceTexture } from './pipeline'
 import { buildGpuParams, detailSigma, outputSize, type GpuParams } from './params'
 
 export interface RawPhoto {
@@ -78,6 +78,8 @@ export class GpuEngine {
   private current: { id: string; source: SourceTexture; provisional: boolean } | null = null
   private params: { key: string; params: GpuParams } | null = null
   private sky: { key: string; texture: WebGLTexture | null } | null = null
+  private masks: { key: string; items: GpuMask[] } | null = null
+  private maskLoad: string | null = null
   private scale = 1
   private dragging = false
   private rafHandle = 0
@@ -151,11 +153,13 @@ export class GpuEngine {
     if (!previous || previous.id !== state.id) this.select(state.id)
     else if (state.zoom > 1.25 && this.needsBig()) void this.loadBig(state.id)
     this.requestDraw()
+    void this.ensureMasks()
   }
 
   private select(id: string | null): void {
     this.params = null
     this.sky = null
+    this.clearMasks()
     if (!id) {
       this.current = null
       return
@@ -407,8 +411,10 @@ export class GpuEngine {
       splitX: state.splitX >= 0 ? state.splitX * ratio : undefined,
       original: state.original,
       skyTexture: this.skyFor(params),
+      masks: this.masksFor(params),
       sigma
     })
+    void this.ensureMasks()
     if (window.__lkPerf || this.dragging) this.pipeline.finish()
     const cost = performance.now() - started
     this.drawMs = cost
@@ -434,7 +440,7 @@ export class GpuEngine {
       const current = this.current
       const params = this.currentParams()
       if (!current || !params) return
-      this.onHistogram(this.pipeline.histogram(current.source, params, this.skyFor(params)))
+      this.onHistogram(this.pipeline.histogram(current.source, params, this.skyFor(params), this.masksFor(params)))
     }, wait)
   }
 
@@ -457,7 +463,7 @@ export class GpuEngine {
     try {
       const params = buildGpuParams(edits, source.width, source.height, ignoreCrop)
       const sky = params.sky ? this.pipeline.buildSky(source, params) : null
-      this.pipeline.draw({ src: source, params, width, height, skyTexture: sky, sigma: detailSigma(width, height), toTarget: 'test' })
+      this.pipeline.draw({ src: source, params, width, height, skyTexture: sky, masks: this.masksFor(params), sigma: detailSigma(width, height), toTarget: 'test' })
       const rgba = this.pipeline.read('test', width, height)
       this.pipeline.deleteTexture(sky)
       const rgb = new Uint8Array(width * height * 3)
@@ -479,6 +485,81 @@ export class GpuEngine {
     for (const entry of this.textures.values()) this.pipeline.release(entry.source)
     this.textures.clear()
     this.raws.clear()
+    this.clearMasks()
+  }
+
+  private maskRasterKey(): string {
+    const state = this.state
+    const current = this.current
+    if (!state || !current) return ''
+    const raster = (state.edits.masks ?? [])
+      .filter((mask) => maskNeedsPass(mask))
+      .map((mask) => `${mask.id}:${mask.kind}:${mask.feather}:${mask.strokes.length}:${mask.visible ? 1 : 0}`)
+      .join('|')
+    return `${current.id}|${current.source.width}x${current.source.height}|${state.ignoreCrop ? 1 : 0}|${raster}|${JSON.stringify([state.edits.rotate, state.edits.straighten, state.ignoreCrop ? null : state.edits.crop])}`
+  }
+
+  private masksFor(_params: unknown): GpuMask[] {
+    const state = this.state
+    if (!state || !this.masks) return []
+    const visible = (state.edits.masks ?? []).filter((mask) => maskNeedsPass(mask))
+    const items: GpuMask[] = []
+    for (let index = 0; index < visible.length; index += 1) {
+      const cached = this.masks.items[index]
+      if (!cached) continue
+      const mask = visible[index]
+      items.push({
+        texture: cached.texture,
+        lut: maskLut(mask),
+        satMul: mask.adjustments.saturation / 100,
+        overlay: mask.overlay
+      })
+    }
+    return items
+  }
+
+  private async ensureMasks(): Promise<void> {
+    const state = this.state
+    const current = this.current
+    if (!state || !current) return
+    const key = this.maskRasterKey()
+    if (this.masks?.key === key || this.maskLoad === key) return
+    this.maskLoad = key
+    const visible = (state.edits.masks ?? []).filter((mask) => maskNeedsPass(mask))
+    if (visible.length === 0) {
+      this.clearMasks()
+      this.maskLoad = null
+      return
+    }
+    const items: GpuMask[] = []
+    for (const mask of visible) {
+      const raster = await window.api.maskRaster(current.id, mask.id, Math.max(current.source.width, current.source.height), state.ignoreCrop)
+      if (!raster) continue
+      const data = raster.data instanceof Uint8Array ? raster.data : new Uint8Array(raster.data as ArrayLike<number>)
+      if (data.length < raster.width * raster.height) continue
+      items.push({
+        texture: this.pipeline.uploadMask(data.subarray(0, raster.width * raster.height), raster.width, raster.height),
+        lut: maskLut(mask),
+        satMul: mask.adjustments.saturation / 100,
+        overlay: mask.overlay
+      })
+    }
+    if (this.maskRasterKey() !== key) {
+      for (const item of items) this.pipeline.deleteTexture(item.texture)
+      this.maskLoad = null
+      void this.ensureMasks()
+      return
+    }
+    this.clearMasks()
+    this.masks = { key, items }
+    this.maskLoad = null
+    this.requestDraw()
+  }
+
+  private clearMasks(): void {
+    if (!this.masks) return
+    for (const item of this.masks.items) this.pipeline.deleteTexture(item.texture)
+    this.masks = null
   }
 }
 

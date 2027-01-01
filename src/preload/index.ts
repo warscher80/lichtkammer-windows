@@ -7,11 +7,14 @@ import type {
   ExportOptions,
   ExportResult,
   JobProgress,
+  MaskOverlayPayload,
+  MaskRasterPayload,
   Notice,
   PreviewPayload,
   Settings,
   UpdateState
 } from '../shared/types'
+import type { MaskKind } from '../shared/masks'
 
 const api = {
   getCatalog: (): Promise<Catalog> => ipcRenderer.invoke('catalog:get'),
@@ -33,6 +36,13 @@ const api = {
     options?: { ignoreCrop?: boolean; purpose?: string }
   ): Promise<PreviewPayload | null> => ipcRenderer.invoke('preview', id, edits, maxEdge, options ?? {}),
   lookPreviews: (id: string, edits: EditParams): Promise<string[] | null> => ipcRenderer.invoke('looks', id, edits),
+  prepareMaskModels: (): Promise<void> => ipcRenderer.invoke('masks:prepare'),
+  createMask: (id: string, kind: MaskKind): Promise<Catalog> => ipcRenderer.invoke('masks:create', id, kind),
+  maskOverlay: (id: string, maskId: string, maxEdge: number): Promise<MaskOverlayPayload | null> =>
+    ipcRenderer.invoke('masks:overlay', id, maskId, maxEdge),
+  maskRaster: (id: string, maskId: string, maxEdge: number, ignoreCrop?: boolean): Promise<MaskRasterPayload | null> =>
+    ipcRenderer.invoke('masks:raster', id, maskId, maxEdge, ignoreCrop === true),
+  readLicenses: (): Promise<string> => ipcRenderer.invoke('licenses:read'),
   saveAll: (): Promise<ExportResult | null> => ipcRenderer.invoke('save:all'),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('dialog:directory'),
   exportPhotos: (options: ExportOptions): Promise<ExportResult> => ipcRenderer.invoke('export', options),
@@ -49,7 +59,8 @@ const api = {
   gpuTestNext: (): Promise<unknown> => ipcRenderer.invoke('gputest:next'),
   gpuTestInfo: (info: Record<string, unknown>): Promise<void> => ipcRenderer.invoke('gputest:info', info),
   gpuTestSubmit: (pixels: Uint8Array, ms: number): Promise<void> => ipcRenderer.invoke('gputest:submit', pixels, ms),
-  onExportRequest: (callback: () => void): (() => void) => subscribe('menu:export', callback)
+  onExportRequest: (callback: () => void): (() => void) => subscribe('menu:export', callback),
+  onLicensesRequest: (callback: () => void): (() => void) => subscribe('menu:licenses', callback)
 }
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {

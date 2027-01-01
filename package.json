@@ -1,6 +1,6 @@
 {
   "name": "lichtkammer",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "description": "Lichtkammer für Windows: Fotos sichten, mit Looks bearbeiten und sichern.",
   "main": "./out/main/index.js",
   "author": "Lichtkammer",
@@ -19,7 +19,7 @@
     "dist:mac": "electron-vite build && electron-builder --mac",
     "dist:linux": "electron-vite build && electron-builder --linux AppImage",
     "postinstall": "electron-builder install-app-deps",
-    "test": "tsx scripts/test-pipeline.ts",
+    "test": "tsx scripts/test-pipeline.ts && tsx scripts/test-masks.ts",
     "bench": "tsx scripts/bench-import.mts",
     "bench:make": "tsx scripts/make-bench-set.ts",
     "perf:make": "tsx scripts/make-perf-set.ts"
@@ -42,6 +42,7 @@
     "electron-updater": "^6.8.11",
     "flashraw": "^0.3.1",
     "lucide-react": "^0.554.0",
+    "onnxruntime-node": "^1.31.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sharp": "^0.34.5",

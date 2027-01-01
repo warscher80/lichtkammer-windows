@@ -10,6 +10,15 @@ import { buildChannelLut } from '../../shared/color'
 import { effectiveEdits, LOOKS, monochromeAmount } from '../../shared/looks'
 import { hasColorWork, type DevelopedFrom, type EditParams } from '../../shared/types'
 import { adjustHsl, geometryExtract, needsGeometry, rotatedSize, skyMask } from '../../shared/develop'
+import {
+  applyMaskedAdjustments,
+  featherMask,
+  overlayMask,
+  rasterizeBrush,
+  upsampleMask,
+  type PhotoMask
+} from '../../shared/masks'
+import { computeAutoMask } from './segment'
 
 sharp.cache({ files: 16, memory: 64 })
 
@@ -84,7 +93,9 @@ export async function analyzeFile(filePath: string): Promise<AnalyzeResult> {
     'jpeg',
     78,
     false,
-    true
+    true,
+    filePath,
+    false
   )
   return {
     width: base.fullWidth,
@@ -111,18 +122,51 @@ export async function renderImage(options: {
   format: 'jpeg' | 'png'
   quality: number
   ignoreCrop?: boolean
+  photoId?: string
+  overlay?: boolean
 }): Promise<RenderResult> {
   const decoded = await openImageCached(options.filePath, options.maxEdge)
-  return renderDecoded(decoded, options.edits, options.format, options.quality, options.ignoreCrop === true, options.maxEdge > 0)
+  return renderDecoded(
+    decoded,
+    options.edits,
+    options.format,
+    options.quality,
+    options.ignoreCrop === true,
+    options.maxEdge > 0,
+    options.photoId ?? options.filePath,
+    options.overlay === true
+  )
+}
+
+/** Dekodierte Vorschau für die Masken-Erkennung. */
+export async function decodePreview(filePath: string, maxEdge: number): Promise<Decoded> {
+  return openImageCached(filePath, maxEdge)
+}
+
+/** Maske in der Geometrie des entwickelten Bildes (für Overlay und Grafikkarte). */
+export async function buildMaskRaster(options: {
+  filePath: string
+  photoId: string
+  mask: PhotoMask
+  edits: EditParams
+  maxEdge: number
+  ignoreCrop?: boolean
+}): Promise<{ data: Uint8Array; width: number; height: number } | null> {
+  const decoded = await openImageCached(options.filePath, options.maxEdge)
+  const effective = effectiveEdits(options.edits)
+  const geo = await applyGeometry(decoded.data, decoded.width, decoded.height, effective, options.ignoreCrop === true)
+  const raster = await rasterForMask(options.mask, decoded, geo, effective, options.ignoreCrop === true, options.photoId)
+  if (!raster) return null
+  return { data: raster, width: geo.width, height: geo.height }
 }
 
 /** Kleine Vorschauen aller Looks für das aktuelle Foto. */
-export async function renderLooks(options: { filePath: string; edits: EditParams; edge: number }): Promise<Buffer[]> {
+export async function renderLooks(options: { filePath: string; edits: EditParams; edge: number; photoId?: string }): Promise<Buffer[]> {
   const decoded = await openImageCached(options.filePath, options.edge)
   const results: Buffer[] = []
   for (const look of LOOKS) {
     const edits = { ...options.edits, preset: look.id, presetStrength: 100, crop: options.edits.crop }
-    const rendered = await renderDecoded(decoded, { ...edits, sharpen: 0, noise: 0 }, 'jpeg', 72, false, true)
+    const rendered = await renderDecoded(decoded, { ...edits, sharpen: 0, noise: 0 }, 'jpeg', 72, false, true, options.photoId ?? options.filePath, false)
     results.push(rendered.buffer)
   }
   return results
@@ -416,7 +460,8 @@ export async function renderRaw(
   const sky = effective.skyEnhance ? await buildSkyMask(geo.data, geo.width, geo.height) : null
   const colored = applyColor(geo.data, effective, mono, sky)
   const detailed = await applyDetail(colored.pixels, geo.width, geo.height, effective)
-  return { data: detailed, width: geo.width, height: geo.height, histogram: colored.histogram }
+  const masked = await applyMasks(detailed, decoded, geo, effective, ignoreCrop)
+  return { data: masked.pixels, width: geo.width, height: geo.height, histogram: histogramOf(masked.pixels) }
 }
 
 /** Dekodiertes Foto in Bildschirmgröße (roh, RGB) für die Grafikkarten-Vorschau. */
@@ -430,7 +475,9 @@ async function renderDecoded(
   format: 'jpeg' | 'png',
   quality: number,
   ignoreCrop = false,
-  fast = false
+  fast = false,
+  photoId = '',
+  overlay = false
 ): Promise<RenderResult> {
   const effective = effectiveEdits(edits)
   const mono = monochromeAmount(edits)
@@ -438,7 +485,8 @@ async function renderDecoded(
   const sky = effective.skyEnhance ? await buildSkyMask(geo.data, geo.width, geo.height) : null
   const colored = applyColor(geo.data, effective, mono, sky)
   const detailed = await applyDetail(colored.pixels, geo.width, geo.height, effective)
-  const pipeline = sharp(detailed, {
+  const masked = await applyMasks(detailed, decoded, geo, effective, ignoreCrop, photoId, overlay)
+  const pipeline = sharp(masked.pixels, {
     raw: { width: geo.width, height: geo.height, channels: 3 }
   })
   const buffer =
@@ -451,9 +499,93 @@ async function renderDecoded(
     buffer,
     width: geo.width,
     height: geo.height,
-    histogram: colored.histogram,
+    histogram: masked.histogram,
     mime: format === 'png' ? 'image/png' : 'image/jpeg'
   }
+}
+
+async function applyMasks(
+  pixels: Buffer,
+  decoded: Decoded,
+  geo: { data: Buffer; width: number; height: number },
+  edits: EditParams,
+  ignoreCrop: boolean,
+  photoId = '',
+  overlay = false
+): Promise<{ pixels: Buffer; histogram: number[] }> {
+  const masks = edits.masks ?? []
+  if (masks.length === 0) return { pixels, histogram: histogramOf(pixels) }
+  let current = pixels
+  for (const mask of masks) {
+    if (!mask.visible) continue
+    const raster = await rasterForMask(mask, decoded, geo, edits, ignoreCrop, photoId)
+    if (!raster) continue
+    current = applyMaskedAdjustments(current, geo.width, geo.height, raster, mask.adjustments)
+    if (overlay && mask.overlay) current = overlayMask(current, raster)
+  }
+  return { pixels: current, histogram: histogramOf(current) }
+}
+
+export async function rasterForMask(
+  mask: PhotoMask,
+  decoded: Decoded,
+  geo: { width: number; height: number },
+  edits: EditParams,
+  ignoreCrop: boolean,
+  photoId: string
+): Promise<Uint8Array | null> {
+  if (mask.kind === 'brush') {
+    if (mask.strokes.length === 0) return null
+    return rasterizeBrush(mask.strokes, geo.width, geo.height, mask.feather)
+  }
+  if (!photoId) return null
+  const computed = await computeAutoMask({
+    photoId,
+    kind: mask.kind,
+    rgb: decoded.data,
+    width: decoded.width,
+    height: decoded.height
+  })
+  const sized =
+    computed.width === decoded.width && computed.height === decoded.height
+      ? computed.data
+      : upsampleMask(computed.data, computed.width, computed.height, decoded.width, decoded.height)
+  const warped = await applyGeometryToMask(sized, decoded.width, decoded.height, edits, ignoreCrop)
+  const fitted =
+    warped.width === geo.width && warped.height === geo.height
+      ? warped.data
+      : upsampleMask(warped.data, warped.width, warped.height, geo.width, geo.height)
+  return featherMask(fitted, geo.width, geo.height, mask.feather)
+}
+
+async function applyGeometryToMask(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  edits: EditParams,
+  ignoreCrop: boolean
+): Promise<{ data: Uint8Array; width: number; height: number }> {
+  if (!needsGeometry(edits, ignoreCrop)) return { data: mask, width, height }
+  const rgb = Buffer.alloc(mask.length * 3)
+  for (let i = 0; i < mask.length; i += 1) {
+    rgb[i * 3] = mask[i]
+    rgb[i * 3 + 1] = mask[i]
+    rgb[i * 3 + 2] = mask[i]
+  }
+  const geo = await applyGeometry(rgb, width, height, edits, ignoreCrop)
+  const out = new Uint8Array(geo.width * geo.height)
+  for (let i = 0; i < out.length; i += 1) out[i] = geo.data[i * 3]
+  return { data: out, width: geo.width, height: geo.height }
+}
+
+function histogramOf(pixels: Buffer): number[] {
+  const histogram = new Array<number>(48).fill(0)
+  for (let index = 0; index < pixels.length; index += 3) {
+    const lum = (0.2126 * pixels[index] + 0.7152 * pixels[index + 1] + 0.0722 * pixels[index + 2]) / 255
+    histogram[Math.min(47, Math.max(0, Math.round(lum * 47)))] += 1
+  }
+  const peak = histogram.reduce((max, value) => Math.max(max, value), 1)
+  return histogram.map((value) => value / peak)
 }
 
 /** Drehen (90°-Schritte), Begradigen und Zuschneiden. */

@@ -18,6 +18,7 @@ export default function App() {
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [dragging, setDragging] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [licenses, setLicenses] = useState<string | null>(null)
   const openDevelop = useCallback((id: string) => {
     setSelectedId(id)
     setView('develop')
@@ -71,6 +72,9 @@ export default function App() {
       }, 5600)
     })
     const offExport = window.api.onExportRequest(() => setExportOpen(true))
+    const offLicenses = window.api.onLicensesRequest(() => {
+      void window.api.readLicenses().then(setLicenses)
+    })
     const enter = (): void => {
       dragDepth.current += 1
       setDragging(true)
@@ -91,6 +95,7 @@ export default function App() {
       offProgress()
       offNotice()
       offExport()
+      offLicenses()
       window.removeEventListener('dragenter', enter)
       window.removeEventListener('dragleave', leave)
       window.removeEventListener('drop', drop)
@@ -388,6 +393,13 @@ export default function App() {
             <span>Originale bleiben unberührt</span>
             <button
               className="text-ink-soft hover:text-ink"
+              title="Lizenzen der Masken-Modelle"
+              onClick={() => void window.api.readLicenses().then(setLicenses)}
+            >
+              Lizenzen
+            </button>
+            <button
+              className="text-ink-soft hover:text-ink"
               title="Prüft, ob es eine neuere Version gibt"
               onClick={() => void window.api.checkForUpdates()}
             >
@@ -401,6 +413,17 @@ export default function App() {
           </div>
         )}
         <ExportDialog open={exportOpen} onOpenChange={setExportOpen} photos={catalog.photos} selectedId={selectedId} />
+        {licenses && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-8" onClick={() => setLicenses(null)}>
+            <div className="max-h-full w-full max-w-2xl overflow-auto rounded-xl border border-white/10 bg-panel p-5 text-[13px] leading-5 text-ink" onClick={(event) => event.stopPropagation()}>
+              <div className="mb-3 flex items-center justify-between">
+                <div className="text-[15px] font-semibold">Lizenzen der Masken-Modelle</div>
+                <button className="text-ink-soft hover:text-ink" onClick={() => setLicenses(null)}>Schließen</button>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-[12.5px] text-ink-soft">{licenses}</pre>
+            </div>
+          </div>
+        )}
       </div>
     </TooltipProvider>
   )
@@ -413,7 +436,7 @@ function progressText(progress: JobProgress): string {
     const cached = progress.cached ? ` (${progress.cached} schon bekannt)` : ''
     return `Analysiert ${progress.current} von ${progress.total}${cached}${rest} · du kannst schon arbeiten`
   }
-  const verb = progress.phase === 'export' ? 'Exportiert' : 'Kopiert'
+  const verb = progress.phase === 'export' ? 'Exportiert' : progress.phase === 'mask' ? progress.label || 'Maske' : 'Kopiert'
   return `${verb} ${progress.current} von ${progress.total}${progress.label ? ` · ${progress.label}` : ''}`
 }
 

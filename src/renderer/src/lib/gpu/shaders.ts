@@ -224,6 +224,53 @@ void main() {
 }
 `
 
+/** Lokale Masken-Anpassung: gleiche Rechnung wie applyMaskedAdjustments auf der CPU. */
+export const MASK_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uColor;
+uniform sampler2D uMask;
+uniform sampler2D uLut;
+uniform float uSatMul;
+uniform float uOverlay;
+uniform float uOn;
+uniform vec2 uOut;
+uniform vec4 uBox;
+uniform float uZoom;
+uniform vec2 uPan;
+uniform float uFlipY;
+in vec2 vUv;
+out vec4 outColor;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+vec3 lutApply(vec3 c) {
+  ivec3 q = ivec3(floor(clamp(c, 0.0, 1.0) * 255.0 + 0.5));
+  return vec3(texelFetch(uLut, ivec2(q.r, 0), 0).r, texelFetch(uLut, ivec2(q.g, 0), 0).g, texelFetch(uLut, ivec2(q.b, 0), 0).b);
+}
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec4 src = texelFetch(uColor, at, 0);
+  if (uOn < 0.5 || src.a < 0.5) { outColor = src; return; }
+  vec2 p = vUv * uOut;
+  vec2 center = uOut * 0.5;
+  vec2 pos = center + (p - center - uPan) / uZoom;
+  vec2 uv = (pos - uBox.xy) / uBox.zw;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { outColor = src; return; }
+  float m = texture(uMask, uv).r;
+  vec3 c = src.rgb;
+  if (m > 0.001) {
+    vec3 adj = lutApply(c);
+    float y = dot(adj, LUMA);
+    vec3 dv = adj - vec3(y);
+    adj = clamp(vec3(y) + dv * max(0.0, 1.0 + uSatMul), 0.0, 1.0);
+    c = mix(c, adj, m);
+  }
+  if (uOverlay > 0.5 && m > 0.01) {
+    c = mix(c, vec3(224.0, 92.0, 78.0) / 255.0, m * 0.45);
+  }
+  outColor = vec4(c, src.a);
+}
+`
+
 /** Ausgabe auf die Zeichenfläche: Alpha verwerfen, Hintergrund bleibt. */
 export const COPY_FRAGMENT = `#version 300 es
 precision highp float;
