@@ -95,7 +95,12 @@ jobs:
             Windows SmartScreen warnt beim ersten Start, weil der Installer nicht signiert ist:
             „Weitere Informationen“ anklicken, dann „Trotzdem ausführen“.
 
-            Neu: Bibliothek mit Sternen, Filtern und Alben. Auswahl aus 1.6.0 bleibt.
+            Neu seit 1.2.8:
+            - KI-Masken: Himmel, Person, Hintergrund und Pinsel, lokal auf dem Rechner.
+            - KI-Entrauschen und Schärfen mit Radius, Detail und Maskierung.
+            - RAW-Fotos (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG) und Objektivkorrektur.
+            - Skirennen-Auswahl: Serien gruppieren, beste Aufnahme behalten. Schnee weiß.
+            - Bibliothek: Sterne, Farben, Stichwörter, Filter, smarte Alben und Alben.
 
             Ab dieser Version aktualisiert sich Lichtkammer selbst (Hinweis oben im Fenster, oder unten „Nach Updates suchen“).
           files: |
