@@ -19,6 +19,7 @@ import {
   type PhotoMask
 } from '../../shared/masks'
 import { computeAutoMask } from './segment'
+import { applyDenoise } from './denoise'
 
 sharp.cache({ files: 16, memory: 64 })
 
@@ -457,11 +458,23 @@ export async function renderRaw(
   const effective = effectiveEdits(edits)
   const mono = monochromeAmount(edits)
   const geo = await applyGeometry(decoded.data, decoded.width, decoded.height, effective, ignoreCrop)
-  const sky = effective.skyEnhance ? await buildSkyMask(geo.data, geo.width, geo.height) : null
-  const colored = applyColor(geo.data, effective, mono, sky)
+  const cleaned = await maybeDenoise(geo.data, geo.width, geo.height, effective, '')
+  const sky = effective.skyEnhance ? await buildSkyMask(cleaned, geo.width, geo.height) : null
+  const colored = applyColor(cleaned, effective, mono, sky)
   const detailed = await applyDetail(colored.pixels, geo.width, geo.height, effective)
   const masked = await applyMasks(detailed, decoded, geo, effective, ignoreCrop)
   return { data: masked.pixels, width: geo.width, height: geo.height, histogram: histogramOf(masked.pixels) }
+}
+
+async function maybeDenoise(
+  pixels: Buffer,
+  width: number,
+  height: number,
+  edits: EditParams,
+  photoId: string
+): Promise<Buffer> {
+  if ((edits.denoise ?? 0) < 1) return pixels
+  return applyDenoise(pixels, width, height, edits.denoise, photoId || 'anon')
 }
 
 /** Dekodiertes Foto in Bildschirmgröße (roh, RGB) für die Grafikkarten-Vorschau. */
@@ -482,8 +495,9 @@ async function renderDecoded(
   const effective = effectiveEdits(edits)
   const mono = monochromeAmount(edits)
   const geo = await applyGeometry(decoded.data, decoded.width, decoded.height, effective, ignoreCrop)
-  const sky = effective.skyEnhance ? await buildSkyMask(geo.data, geo.width, geo.height) : null
-  const colored = applyColor(geo.data, effective, mono, sky)
+  const cleaned = await maybeDenoise(geo.data, geo.width, geo.height, effective, photoId)
+  const sky = effective.skyEnhance ? await buildSkyMask(cleaned, geo.width, geo.height) : null
+  const colored = applyColor(cleaned, effective, mono, sky)
   const detailed = await applyDetail(colored.pixels, geo.width, geo.height, effective)
   const masked = await applyMasks(detailed, decoded, geo, effective, ignoreCrop, photoId, overlay)
   const pipeline = sharp(masked.pixels, {
@@ -708,12 +722,20 @@ export function applyColor(
   }
 }
 
+export function sharpenSigma(width: number, height: number, radius: number): number {
+  const base = Math.max(0.7, Math.min(2.2, Math.min(width, height) / 800))
+  const t = Math.max(0, Math.min(100, radius)) / 100
+  return Math.max(0.45, Math.min(4.5, base * (0.45 + t * 1.6)))
+}
+
 async function applyDetail(pixels: Buffer, width: number, height: number, edits: EditParams): Promise<Buffer> {
   const clarity = (edits.clarity ?? 0) / 100
   const sharpen = edits.sharpen / 100
   const noise = edits.noise / 100
   if (Math.abs(clarity) < 0.005 && sharpen < 0.005 && noise < 0.005) return pixels
-  const sigma = Math.max(0.7, Math.min(2.2, Math.min(width, height) / 800))
+  const sigma = sharpenSigma(width, height, edits.sharpenRadius ?? 40)
+  const detailAmount = (edits.sharpenDetail ?? 50) / 100
+  const masking = (edits.sharpenMask ?? 35) / 100
   const blurred = await sharp(pixels, { raw: { width, height, channels: 3 } }).blur(sigma).raw().toBuffer()
   const output = Buffer.allocUnsafe(pixels.length)
   for (let index = 0; index < pixels.length; index += 3) {
@@ -727,9 +749,11 @@ async function applyDetail(pixels: Buffer, width: number, height: number, edits:
     const yb = 0.2126 * br + 0.7152 * bg + 0.0722 * bb
     const detail = y - yb
     const edge = Math.min(1, Math.abs(detail) / 0.07)
+    const fine = edge * (0.35 + 0.65 * detailAmount) + (1 - edge) * detailAmount * 0.35
+    const protect = Math.pow(Math.max(edge, 0.0001), masking * 3)
     const midtone = 1 - Math.min(1, Math.abs(y - 0.45) * 1.5)
     const delta =
-      detail * (clarity * 0.8 * (0.4 + 0.6 * midtone) + sharpen * 0.95 * edge) - detail * noise * 0.85 * (1 - edge)
+      detail * (clarity * 0.8 * (0.4 + 0.6 * midtone) + sharpen * 0.95 * fine * protect) - detail * noise * 0.85 * (1 - edge)
     const scale = y > 0.002 ? clamp01(y + delta) / y : 1
     output[index] = Math.round(clamp01(r * scale) * 255)
     output[index + 1] = Math.round(clamp01(g * scale) * 255)

@@ -128,7 +128,7 @@ export class GpuPipeline {
       'uHsl', 'uHue', 'uSat', 'uLum', 'uSkyOn', 'uSplitX', 'uOriginal', 'uGeoOnly', 'uBg', 'uFlipY'
     ])
     this.blur = this.compile(BLUR_FRAGMENT, ['uTex', 'uDir', 'uSigma', 'uFlipY'])
-    this.detail = this.compile(DETAIL_FRAGMENT, ['uColor', 'uBlur', 'uClarity', 'uSharpen', 'uNoise', 'uFlipY'])
+    this.detail = this.compile(DETAIL_FRAGMENT, ['uColor', 'uBlur', 'uClarity', 'uSharpen', 'uDetail', 'uMask', 'uNoise', 'uFlipY'])
     this.maskPass = this.compile(MASK_FRAGMENT, ['uColor', 'uMask', 'uLut', 'uSatMul', 'uOverlay', 'uOn', 'uOut', 'uBox', 'uZoom', 'uPan', 'uFlipY'])
     this.vao = gl.createVertexArray() as WebGLVertexArrayObject
     this.lutTexture = this.makeTexture(256, 1, gl.RGBA8, gl.RGBA, null, gl.NEAREST)
@@ -321,6 +321,8 @@ export class GpuPipeline {
       gl.uniform1i(this.detail.uniforms.uBlur, 1)
       gl.uniform1f(this.detail.uniforms.uClarity, params.clarity)
       gl.uniform1f(this.detail.uniforms.uSharpen, params.sharpen)
+      gl.uniform1f(this.detail.uniforms.uDetail, params.sharpenDetail)
+      gl.uniform1f(this.detail.uniforms.uMask, params.sharpenMask)
       gl.uniform1f(this.detail.uniforms.uNoise, params.noise)
       gl.uniform1f(this.detail.uniforms.uFlipY, flip)
       this.bind(0, current.texture)

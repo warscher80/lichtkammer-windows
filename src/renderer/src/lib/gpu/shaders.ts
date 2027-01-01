@@ -205,6 +205,8 @@ uniform sampler2D uColor;   // Farbergebnis (Alpha 1 = Details anwenden)
 uniform sampler2D uBlur;
 uniform float uClarity;
 uniform float uSharpen;
+uniform float uDetail;
+uniform float uMask;
 uniform float uNoise;
 out vec4 outColor;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -217,8 +219,10 @@ void main() {
   float yb = dot(texelFetch(uBlur, at, 0).rgb, LUMA);
   float detail = y - yb;
   float edge = min(1.0, abs(detail) / 0.07);
+  float fine = edge * (0.35 + 0.65 * uDetail) + (1.0 - edge) * uDetail * 0.35;
+  float protect = pow(max(edge, 0.0001), uMask * 3.0);
   float midtone = 1.0 - min(1.0, abs(y - 0.45) * 1.5);
-  float delta = detail * (uClarity * 0.8 * (0.4 + 0.6 * midtone) + uSharpen * 0.95 * edge) - detail * uNoise * 0.85 * (1.0 - edge);
+  float delta = detail * (uClarity * 0.8 * (0.4 + 0.6 * midtone) + uSharpen * 0.95 * fine * protect) - detail * uNoise * 0.85 * (1.0 - edge);
   float scale = y > 0.002 ? clamp(y + delta, 0.0, 1.0) / y : 1.0;
   outColor = vec4(clamp(c * scale, 0.0, 1.0), 1.0);
 }

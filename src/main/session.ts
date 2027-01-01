@@ -315,7 +315,11 @@ export class Session {
       rotate: photo.edits.rotate,
       straighten: photo.edits.straighten,
       crop: photo.edits.crop,
-      masks: photo.edits.masks
+      masks: photo.edits.masks,
+      denoise: photo.edits.denoise,
+      sharpenRadius: photo.edits.sharpenRadius,
+      sharpenDetail: photo.edits.sharpenDetail,
+      sharpenMask: photo.edits.sharpenMask
     }
     await this.persist()
     this.emit('catalog:update', this.catalog)
@@ -369,7 +373,11 @@ export class Session {
         rotate: photo.edits.rotate,
         straighten: photo.edits.straighten,
         crop: photo.edits.crop,
-        masks: photo.edits.masks
+        masks: photo.edits.masks,
+        denoise: photo.edits.denoise,
+        sharpenRadius: photo.edits.sharpenRadius,
+        sharpenDetail: photo.edits.sharpenDetail,
+        sharpenMask: photo.edits.sharpenMask
       }
     }
     await this.persist()

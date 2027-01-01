@@ -400,8 +400,8 @@ export class GpuEngine {
     const box: [number, number, number, number] = [state.box[0] * ratio, state.box[1] * ratio, state.box[2] * ratio, state.box[3] * ratio]
     const displayed = box[2] * state.zoom
     const exportSize = outputSize(state.edits, current.source.fullWidth, current.source.fullHeight, state.ignoreCrop)
-    const sigmaFull = detailSigma(exportSize.width, exportSize.height)
-    const sigma = Math.max(0.6, Math.min(2.6, (sigmaFull * displayed) / Math.max(1, exportSize.width)))
+    const sigmaFull = detailSigma(exportSize.width, exportSize.height, state.edits.sharpenRadius ?? 40)
+    const sigma = Math.max(0.45, Math.min(4.5, (sigmaFull * displayed) / Math.max(1, exportSize.width)))
     this.pipeline.draw({
       src: current.source,
       params,
