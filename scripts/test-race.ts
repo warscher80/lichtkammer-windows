@@ -50,7 +50,7 @@ async function main(): Promise<void> {
   const bursts = groupBursts([
     { id: 'a', capturedAt: 1000, hash: 'ffffffffffffffff', sharpness: 10, score: 20 },
     { id: 'b', capturedAt: 1800, hash: 'fffffffffffffffe', sharpness: 40, score: 80 },
-    { id: 'c', capturedAt: 9000, hash: '0000000000000000', sharpness: 30, score: 50 }
+    { id: 'c', capturedAt: 9000, hash: '00000000000000ff', sharpness: 30, score: 50 }
   ])
   assert.equal(bursts.length, 2)
   assert.deepEqual(bursts[0], ['a', 'b'])

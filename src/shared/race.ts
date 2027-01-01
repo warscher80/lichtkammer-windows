@@ -30,26 +30,35 @@ export function hammingHex(a: string, b: string): number {
 
 /** Serien: kurze Zeitabstände und ähnliche Bilder gehören zusammen. */
 export function groupBursts(photos: RacePhoto[]): string[][] {
-  const ordered = [...photos].sort((a, b) => (a.capturedAt ?? 0) - (b.capturedAt ?? 0) || a.id.localeCompare(b.id))
-  const groups: string[][] = []
-  let current: RacePhoto[] = []
-  for (const photo of ordered) {
-    const prev = current[current.length - 1]
-    const closeInTime =
-      prev &&
-      photo.capturedAt != null &&
-      prev.capturedAt != null &&
-      photo.capturedAt - prev.capturedAt <= BURST_GAP_MS
-    const similar = prev ? hammingHex(prev.hash, photo.hash) <= HASH_LIMIT : false
-    if (prev && (closeInTime || similar) && (closeInTime || photo.capturedAt == null || prev.capturedAt == null)) {
-      current.push(photo)
-    } else {
-      if (current.length) groups.push(current.map((item) => item.id))
-      current = [photo]
+  const parent = new Map(photos.map((photo) => [photo.id, photo.id]))
+  const find = (id: string): string => {
+    let root = id
+    while (parent.get(root) !== root) root = parent.get(root) as string
+    return root
+  }
+  const union = (a: string, b: string): void => {
+    const ra = find(a)
+    const rb = find(b)
+    if (ra !== rb) parent.set(ra, rb)
+  }
+  for (let i = 0; i < photos.length; i += 1) {
+    for (let j = i + 1; j < photos.length; j += 1) {
+      const a = photos[i]
+      const b = photos[j]
+      const similar = hammingHex(a.hash, b.hash) <= HASH_LIMIT
+      const closeInTime =
+        a.capturedAt != null && b.capturedAt != null && Math.abs(a.capturedAt - b.capturedAt) <= BURST_GAP_MS
+      if (similar || (closeInTime && hammingHex(a.hash, b.hash) <= HASH_LIMIT + 6)) union(a.id, b.id)
     }
   }
-  if (current.length) groups.push(current.map((item) => item.id))
-  return groups
+  const groups = new Map<string, string[]>()
+  for (const photo of photos) {
+    const root = find(photo.id)
+    const list = groups.get(root)
+    if (list) list.push(photo.id)
+    else groups.set(root, [photo.id])
+  }
+  return [...groups.values()]
 }
 
 export function raceScore(input: RaceScoreInput): number {
