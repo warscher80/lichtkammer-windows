@@ -28,7 +28,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: 1.5.0
+  APP_VERSION: 1.6.0
 
 jobs:
   windows:
@@ -95,7 +95,7 @@ jobs:
             Windows SmartScreen warnt beim ersten Start, weil der Installer nicht signiert ist:
             „Weitere Informationen“ anklicken, dann „Trotzdem ausführen“.
 
-            Neu: RAW-Fotos entwickeln und Objektivkorrektur. Entrauschen aus 1.4.0 bleibt.
+            Neu: Beste auswählen für Serien und Schnee weiß. RAW aus 1.5.0 bleibt.
 
             Ab dieser Version aktualisiert sich Lichtkammer selbst (Hinweis oben im Fenster, oder unten „Nach Updates suchen“).
           files: |

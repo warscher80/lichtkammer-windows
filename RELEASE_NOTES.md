@@ -1,7 +1,7 @@
-# Lichtkammer für Windows 1.5.0
+# Lichtkammer für Windows 1.6.0
 
-- **RAW**: CR2, CR3, NEF, ARW, RAF, ORF, RW2 und DNG werden aus den Sensordaten entwickelt. Kamera-Weißabgleich, Lichter-Wiederherstellung und ein gutes Demosaik. Die Originale bleiben unverändert.
-- Die Bibliothek nutzt die eingebettete Vorschau, damit viele RAW-Dateien schnell bleiben. Bearbeiten und Sichern entwickeln das RAW.
-- **Objektivkorrektur**: Verzeichnung, Vignette und Farbsäume aus den Objektivdaten. Schalter an/aus, dazu Regler. Profile aus der lensfun-Datenbank (CC BY-SA 3.0).
-- Masken, Entrauschen, Looks, Automatisch perfekt und „Alle sichern“ gelten weiter.
+- **Beste auswählen**: Serien werden automatisch gruppiert. Die schärfste Aufnahme bleibt Favorit, unscharfe kommen nach „Aussortieren“. Dateien werden nicht gelöscht.
+- Ansicht **Auswahl**: Serien nebeneinander, Favorit markiert, ein Klick tauscht. Tasten P, X und Pfeile.
+- **In Papierkorb verschieben** nur nach Rückfrage.
+- **Schnee weiß**: ein Tipp macht Schnee neutral und hell, ohne ihn auszufressen. Gilt auch bei „Automatisch perfekt“, wenn viel Schnee im Bild ist, und für eine ganze Serie.
 - Nichts wird veröffentlicht, bis ein Tag oder ein manueller Start das ausdrücklich freigibt.

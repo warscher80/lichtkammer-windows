@@ -266,6 +266,12 @@ function registerIpc(): void {
   ipcMain.handle('edits:reset', (_event, id: unknown) => (isId(id) ? session.resetEdits(id) : session.getCatalog()))
   ipcMain.handle('photos:restore', (_event, ids: unknown) => session.restore(stringList(ids)))
   ipcMain.handle('photos:blurry', (_event, ids: unknown) => session.markBlurry(stringList(ids)))
+  ipcMain.handle('race:select', () => session.selectBest())
+  ipcMain.handle('race:favorite', (_event, id: unknown) => (isId(id) ? session.setFavorite(id) : session.getCatalog()))
+  ipcMain.handle('race:trash', () => session.trashRejected())
+  ipcMain.handle('snow:white', (_event, id: unknown, burst: unknown) =>
+    isId(id) ? session.snowWhite(id, burst === true) : session.getCatalog()
+  )
   ipcMain.handle('photos:remove', (_event, ids: unknown) => session.removeFromLibrary(stringList(ids)))
   ipcMain.handle('preview', (_event, id: unknown, edits: unknown, maxEdge: unknown, options: unknown) => {
     if (!isId(id) || (edits !== null && !isRecord(edits)) || typeof maxEdge !== 'number') return null

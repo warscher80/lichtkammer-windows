@@ -2,7 +2,7 @@ import { FolderOpen, Images, Sparkles, Download, Save } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 
-export type ViewId = 'library' | 'culled' | 'develop'
+export type ViewId = 'library' | 'race' | 'culled' | 'develop'
 
 interface TopBarProps {
   view: ViewId
@@ -22,6 +22,7 @@ interface TopBarProps {
 
 const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'library', label: 'Bibliothek' },
+  { id: 'race', label: 'Auswahl' },
   { id: 'culled', label: 'Aussortiert' },
   { id: 'develop', label: 'Bearbeiten' }
 ]

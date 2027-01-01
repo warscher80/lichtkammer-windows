@@ -4,6 +4,7 @@ import { CulledView } from '@renderer/components/CulledView'
 import { DevelopView } from '@renderer/components/DevelopView'
 import { ExportDialog } from '@renderer/components/ExportDialog'
 import { LibraryView } from '@renderer/components/LibraryView'
+import { RaceView } from '@renderer/components/RaceView'
 import { TopBar, type ViewId } from '@renderer/components/TopBar'
 import { getEngine } from '@renderer/lib/gpu/shared'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
@@ -332,12 +333,29 @@ export default function App() {
               onImportFiles={() => void window.api.importDialog('files')}
               onSamples={() => void window.api.importSamples()}
               onAutoPerfect={() => autoPerfect()}
+              onSelectBest={() => {
+                void window.api.selectBest().then((next) => {
+                  setCatalog(next)
+                  setView('race')
+                })
+              }}
               busy={busy}
               onSaveAll={saveAll}
               onShowCulled={(which) => {
                 setCulledTab(which)
                 setView('culled')
               }}
+            />
+          )}
+          {view === 'race' && (
+            <RaceView
+              photos={catalog.photos}
+              busy={busy}
+              onSelectBest={() => void window.api.selectBest().then(setCatalog)}
+              onFavorite={(id) => void window.api.setFavorite(id).then(setCatalog)}
+              onPick={(id) => void window.api.restore([id]).then(setCatalog)}
+              onReject={(id) => void window.api.markBlurry([id]).then(setCatalog)}
+              onTrash={() => void window.api.trashRejected().then(setCatalog)}
             />
           )}
           {view === 'culled' && (
@@ -374,6 +392,7 @@ export default function App() {
                 const source = photoEdits(id)
                 if (source) sendEditsTo(source, ids)
               }}
+              onSnow={(id, burst) => void window.api.snowWhite(id, burst).then(setCatalog)}
             />
           )}
           {dragging && (
