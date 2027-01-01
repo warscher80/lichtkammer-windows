@@ -38,6 +38,14 @@ export interface EditParams {
   vibrance: number
   clarity: number
   sharpen: number
+  /** Radius der Schärfung, 0–100. */
+  sharpenRadius: number
+  /** Wie stark feine Struktur mitgeschärft wird, 0–100. */
+  sharpenDetail: number
+  /** Schützt glatte Flächen wie Himmel und Schnee, 0–100. */
+  sharpenMask: number
+  /** KI-Entrauschen, 0–100. */
+  denoise: number
   noise: number
   /** Pro Farbbereich (Rot, Orange, Gelb, Grün, Aquamarin, Blau, Lila, Magenta), je -100…100. */
   hslHue: number[]
@@ -70,6 +78,10 @@ export type ScalarKey =
   | 'vibrance'
   | 'clarity'
   | 'sharpen'
+  | 'sharpenRadius'
+  | 'sharpenDetail'
+  | 'sharpenMask'
+  | 'denoise'
   | 'noise'
 
 export const SCALAR_KEYS: ScalarKey[] = [
@@ -85,6 +97,10 @@ export const SCALAR_KEYS: ScalarKey[] = [
   'vibrance',
   'clarity',
   'sharpen',
+  'sharpenRadius',
+  'sharpenDetail',
+  'sharpenMask',
+  'denoise',
   'noise'
 ]
 
@@ -235,6 +251,10 @@ export const NEUTRAL_EDITS: EditParams = {
   vibrance: 0,
   clarity: 0,
   sharpen: 0,
+  sharpenRadius: 40,
+  sharpenDetail: 50,
+  sharpenMask: 35,
+  denoise: 0,
   noise: 0,
   hslHue: zeroBands(),
   hslSat: zeroBands(),
@@ -283,8 +303,9 @@ export function sanitizeEdits(input: unknown): EditParams {
   next.exposure = Math.round(clampNumber(source.exposure, -3, 3, 0) * 20) / 20
   for (const key of SCALAR_KEYS) {
     if (key === 'exposure') continue
-    const min = key === 'sharpen' || key === 'noise' ? 0 : -100
-    next[key] = Math.round(clampNumber(source[key], min, 100, 0))
+    const min = key === 'sharpen' || key === 'noise' || key === 'sharpenRadius' || key === 'sharpenDetail' || key === 'sharpenMask' || key === 'denoise' ? 0 : -100
+    const fallback = key === 'sharpenRadius' ? 40 : key === 'sharpenDetail' ? 50 : key === 'sharpenMask' ? 35 : 0
+    next[key] = Math.round(clampNumber(source[key], min, 100, fallback))
   }
   next.hslHue = bands(source.hslHue)
   next.hslSat = bands(source.hslSat)

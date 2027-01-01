@@ -1,3 +1,19 @@
+# Modelle
+
+## Windows: Entrauschen
+
+- Datei: `nafnet-sidd-w32-fp16.onnx`
+- Netz: NAFNet, „Simple Baselines for Image Restoration“ (Chen, Chu, Zhang, Sun, ECCV 2022)
+- Quelle: https://github.com/megvii-research/NAFNet
+- Gewichte: offizielle `NAFNet-SIDD-width32.pth`, unverändert nach ONNX umgesetzt
+- ONNX-Kopie: https://huggingface.co/tomfl/obscura-models (`nafnet-sidd-w32-fp16.onnx`)
+- SHA-256: `74bb136d6e78ebab8490c7db29b5bda37c270bd382a03990c66d9cc17271f581`
+- Lizenz: MIT, Copyright (c) 2022 megvii-model (kommerzielle Nutzung und Weitergabe erlaubt, Copyright-Hinweis behalten)
+- Lizenztext: `MIT-NAFNet.txt`
+- Eingabe: RGB 0–1, Höhe und Breite Vielfache von 16. Die App kachelt das Foto.
+
+Das Modell wird beim ersten Entrauschen einmal geladen, per SHA-256 geprüft und danach lokal gespeichert.
+
 # Masken-Modelle
 
 Alle hier genannten Modelle laufen auf dem Gerät. Fotos werden nicht hochgeladen.

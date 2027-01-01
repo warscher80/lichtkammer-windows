@@ -42,6 +42,10 @@ const COLOR: Field[] = [
 const DETAIL: Field[] = [
   { key: 'clarity', label: 'Klarheit', min: -100, max: 100, step: 1 },
   { key: 'sharpen', label: 'Schärfen', min: 0, max: 100, step: 1 },
+  { key: 'sharpenRadius', label: 'Radius', min: 0, max: 100, step: 1 },
+  { key: 'sharpenDetail', label: 'Detail', min: 0, max: 100, step: 1 },
+  { key: 'sharpenMask', label: 'Maskierung', min: 0, max: 100, step: 1, hint: ['Alles', 'Himmel bleibt glatt'] },
+  { key: 'denoise', label: 'KI-Entrauschen', min: 0, max: 100, step: 1 },
   { key: 'noise', label: 'Rauschen entfernen', min: 0, max: 100, step: 1 }
 ]
 
@@ -103,7 +107,8 @@ export function DevelopView(props: DevelopViewProps) {
   const [painting, setPainting] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const gpuHost = useMemo(() => getEngine(), [])
-  const gpu = gpuHost?.engine ?? null
+  const gpuWanted = (photo?.edits.denoise ?? 0) < 1
+  const gpu = gpuWanted ? (gpuHost?.engine ?? null) : null
   const [gpuInfo, setGpuInfo] = useState<EngineInfo | null>(gpu?.lastInfo ?? null)
   const lookCanvases = useRef<(HTMLCanvasElement | null)[]>([])
   const dims = gpu ? gpuInfo : after
@@ -112,7 +117,7 @@ export function DevelopView(props: DevelopViewProps) {
   const key = editKey(edits)
   const geometryKey = JSON.stringify([edits.rotate, edits.straighten, edits.crop])
   const lookBaseKey = editKey({ ...edits, preset: null, presetStrength: 100 })
-  const previewEdge = zoom > 1.25 ? 3600 : scrubbing ? 1100 : 1700
+  const previewEdge = (photo?.edits.denoise ?? 0) > 0 ? (scrubbing ? 720 : 960) : zoom > 1.25 ? 3600 : scrubbing ? 1100 : 1700
 
   useEffect(() => {
     const element = stageRef.current
@@ -612,6 +617,14 @@ export function DevelopView(props: DevelopViewProps) {
         <div className="px-4 pb-3">
           <Button className="w-full" onClick={() => props.onAuto(current.id)} title="Licht, Farbe und den passenden Look automatisch einstellen">
             <Sparkles className="size-4" /> Automatisch perfekt
+          </Button>
+          <Button
+            variant="outline"
+            className="mt-2 w-full"
+            onClick={() => update({ denoise: current.edits.denoise > 0 ? current.edits.denoise : 70 })}
+            title="Korn und ISO-Rauschen mit dem Modell auf diesem PC entfernen"
+          >
+            Entrauschen
           </Button>
         </div>
         <Separator />

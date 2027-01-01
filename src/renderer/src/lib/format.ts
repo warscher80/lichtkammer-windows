@@ -22,6 +22,9 @@ export function formatEdit(key: ScalarKey | 'presetStrength' | 'straighten' | 'm
   if (key === 'exposure') return formatExposure(value)
   if (key === 'presetStrength') return `${Math.round(value)} %`
   if (key === 'straighten') return formatDegrees(value)
+  if (key === 'denoise' || key === 'sharpen' || key === 'sharpenRadius' || key === 'sharpenDetail' || key === 'sharpenMask' || key === 'noise') {
+    return `${Math.round(value)}`
+  }
   return formatSigned(value)
 }
 

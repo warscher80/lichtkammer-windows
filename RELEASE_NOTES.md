@@ -1,10 +1,6 @@
-# Lichtkammer für Windows 1.3.0
+# Lichtkammer für Windows 1.4.0
 
-Neu: KI-Masken – Himmel, Person, Hintergrund und Pinsel getrennt bearbeiten.
-
-- Ein Tipp legt die Maske an: Himmel, Person, Hintergrund oder Pinsel.
-- Jede Maske hat eigene Regler: Belichtung, Kontrast, Lichter, Tiefen, Temperatur, Tint, Sättigung, Klarheit und Schärfe.
-- Mehrere Masken, Overlay ein/aus, umbenennen, löschen. Pinsel malt und radiert, weiche Kante einstellbar.
-- Die Bearbeitung bleibt nicht-destruktiv und gilt beim Sichern in voller Auflösung.
-- Modelle laufen auf dem PC. Beim ersten Mal einmal laden, SHA-256 prüfen, danach ohne Netz.
-- Looks, „Automatisch perfekt“, Tastenkürzel und Updates bleiben erhalten.
+- **Entrauschen**: ein Tipp entfernt Korn und ISO-Rauschen. Das Modell läuft auf diesem PC, wird einmal geladen und geprüft, danach offline. Stärke 0–100. Die Vorschau rechnet einen verkleinerten Ausschnitt, das Sichern die volle Auflösung in Kacheln.
+- **Schärfen**: Stärke, Radius, Detail und Maskierung. Glatte Flächen wie Himmel und Schnee bleiben sauber.
+- Arbeitet mit Masken, Looks, Automatisch perfekt, Kopieren, Rückgängig und „Alle sichern“.
+- Nichts wird veröffentlicht, bis ein Tag oder ein manueller Start das ausdrücklich freigibt.

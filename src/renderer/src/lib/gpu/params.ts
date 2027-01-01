@@ -27,6 +27,8 @@ export interface GpuParams {
   outHeight: number
   clarity: number
   sharpen: number
+  sharpenDetail: number
+  sharpenMask: number
   noise: number
   detail: boolean
   /** Schlüssel der Geometrie (Himmelsmaske neu berechnen, wenn er sich ändert). */
@@ -63,6 +65,8 @@ export function buildGpuParams(edits: EditParams, srcWidth: number, srcHeight: n
     ...geo,
     clarity,
     sharpen,
+    sharpenDetail: (effective.sharpenDetail ?? 50) / 100,
+    sharpenMask: (effective.sharpenMask ?? 35) / 100,
     noise,
     detail: !(Math.abs(clarity) < 0.005 && sharpen < 0.005 && noise < 0.005)
   }
@@ -141,9 +145,11 @@ function geometryParams(
   }
 }
 
-/** Weichzeichner-Radius der Details, wie auf der CPU aus der Bildgröße. */
-export function detailSigma(width: number, height: number): number {
-  return Math.max(0.7, Math.min(2.2, Math.min(width, height) / 800))
+/** Weichzeichner-Radius der Details, wie auf der CPU aus Bildgröße und Radius-Regler. */
+export function detailSigma(width: number, height: number, radius = 40): number {
+  const base = Math.max(0.7, Math.min(2.2, Math.min(width, height) / 800))
+  const t = Math.max(0, Math.min(100, radius)) / 100
+  return Math.max(0.45, Math.min(4.5, base * (0.45 + t * 1.6)))
 }
 
 // Damit geometryExtract (CPU) und die Grafikkarte gleich gerundet werden, wird sie hier mit exportiert.
