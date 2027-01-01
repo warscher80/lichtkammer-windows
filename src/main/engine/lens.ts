@@ -236,7 +236,7 @@ export function applyLensCorrection(
     da = distortion.b * hugin ** 4
   }
 
-  const distort = (nx: number, ny: number): [number, number] => {
+  const distortRaw = (nx: number, ny: number): [number, number] => {
     const r = Math.hypot(nx, ny)
     if (r < 1e-6) return [nx, ny]
     let scale = 1
@@ -246,6 +246,31 @@ export function applyLensCorrection(
     scale += manualDist * 0.15 * r * r
     return [nx * scale, ny * scale]
   }
+
+  // So weit hineinzoomen, dass die Korrektur keine leeren Ränder zieht.
+  let fill = 1
+  const corners: [number, number][] = [
+    [-cx * normScale, -cy * normScale],
+    [cx * normScale, -cy * normScale],
+    [-cx * normScale, cy * normScale],
+    [cx * normScale, cy * normScale]
+  ]
+  for (let step = 0; step < 12; step += 1) {
+    const trial = 1 - step * 0.01
+    const inside = corners.every(([nx, ny]) => {
+      const [dx, dy] = distortRaw(nx * trial, ny * trial)
+      const sx = cx + dx / normScale
+      const sy = cy + dy / normScale
+      return sx >= 0 && sy >= 0 && sx <= width - 1 && sy <= height - 1
+    })
+    if (inside) {
+      fill = trial
+      break
+    }
+    fill = trial
+  }
+
+  const distort = (nx: number, ny: number): [number, number] => distortRaw(nx * fill, ny * fill)
 
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
