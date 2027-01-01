@@ -1,7 +1,10 @@
-import { memo, useEffect, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FolderOpen, Images, Save, Sparkles } from 'lucide-react'
 import { MOTIF_LABELS } from '../../../shared/motif'
-import type { PhotoRecord, Settings } from '../../../shared/types'
+import type { Catalog, PhotoRecord, Settings } from '../../../shared/types'
+import { COLOR_LABELS, EMPTY_FILTER, filterPhotos, type ColorLabel, type LibraryFilter } from '../../../shared/library'
+import { LOOKS } from '../../../shared/looks'
+import { VirtualGrid } from '@renderer/components/VirtualGrid'
 import { thumbUrl } from '@renderer/lib/thumb'
 import { Button } from '@renderer/components/ui/button'
 import { Slider } from '@renderer/components/ui/slider'
@@ -10,6 +13,8 @@ import { cn } from '@renderer/lib/utils'
 
 interface LibraryViewProps {
   photos: PhotoRecord[]
+  catalog: Catalog
+  onCatalog: (catalog: Catalog) => void
   settings: Settings
   selectedId: string | null
   onSelect: (id: string) => void
@@ -28,7 +33,16 @@ interface LibraryViewProps {
 }
 
 export function LibraryView(props: LibraryViewProps) {
-  const kept = props.photos.filter((photo) => photo.status === 'kept')
+  const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
+  const [picked, setPicked] = useState<string[]>([])
+  const [albumName, setAlbumName] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const albums = props.catalog.albums ?? []
+  const smartAlbums = props.catalog.smartAlbums ?? []
+  const kept = useMemo(
+    () => filterPhotos(props.photos, filter, albums),
+    [props.photos, filter, albums]
+  )
   const blurry = props.photos.filter((photo) => photo.status === 'blurry').length
   const duplicates = props.photos.filter((photo) => photo.status === 'duplicate').length
   const selected = props.photos.find((photo) => photo.id === props.selectedId) ?? null
@@ -39,6 +53,26 @@ export function LibraryView(props: LibraryViewProps) {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Enter' && props.selectedId && (event.target === document.body || (event.target as HTMLElement | null)?.hasAttribute?.('data-photo-card'))) {
         props.onOpen(props.selectedId)
+        return
+      }
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return
+      const ids = picked.length > 0 ? picked : props.selectedId ? [props.selectedId] : []
+      if (ids.length > 0 && event.key >= '0' && event.key <= '5') {
+        void window.api.setRating(ids, Number(event.key)).then(props.onCatalog)
+        return
+      }
+      const colorKey: Record<string, ColorLabel> = { '6': 'rot', '7': 'gelb', '8': 'gruen', '9': 'blau', l: 'lila', L: 'lila' }
+      if (ids.length > 0 && colorKey[event.key]) {
+        void window.api.setColor(ids, colorKey[event.key]).then(props.onCatalog)
+        return
+      }
+      if (ids.length > 0 && (event.key === 'p' || event.key === 'P')) {
+        void window.api.setFlag(ids, 'pick').then(props.onCatalog)
+        return
+      }
+      if (ids.length > 0 && (event.key === 'x' || event.key === 'X')) {
+        void window.api.setFlag(ids, 'reject').then(props.onCatalog)
         return
       }
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
@@ -54,6 +88,43 @@ export function LibraryView(props: LibraryViewProps) {
   return (
     <div className="grid h-full min-h-0 grid-cols-[268px_minmax(0,1fr)]">
       <aside className="flex min-h-0 flex-col gap-5 overflow-auto border-r border-white/10 bg-panel px-4 py-4">
+        <section>
+          <h2 className="text-[11px] tracking-[0.16em] text-faint uppercase">Alben</h2>
+          <button className="mt-2 block text-left text-[13px] text-ink-soft" onClick={() => setFilter(EMPTY_FILTER)}>Alle Fotos</button>
+          {albums.map((album) => (
+            <button
+              key={album.id}
+              className="mt-1 block w-full text-left text-[13px] text-ink"
+              onClick={() => setFilter({ ...EMPTY_FILTER, albumId: album.id })}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault()
+                const id = event.dataTransfer.getData('text/photo-id')
+                const ids = picked.includes(id) ? picked : [id]
+                void window.api.addToAlbum(album.id, ids).then(props.onCatalog)
+              }}
+            >
+              {album.name} · {album.photoIds.length}
+            </button>
+          ))}
+          <div className="mt-2 flex gap-1">
+            <input className="min-w-0 flex-1 rounded bg-black/30 px-2 py-1 text-[12px]" value={albumName} placeholder="Neues Album" onChange={(event) => setAlbumName(event.target.value)} />
+            <Button variant="outline" onClick={() => { void window.api.createAlbum(albumName).then(props.onCatalog); setAlbumName('') }}>Anlegen</Button>
+          </div>
+          <h2 className="mt-4 text-[11px] tracking-[0.16em] text-faint uppercase">Smarte Alben</h2>
+          {smartAlbums.map((album) => (
+            <button key={album.id} className="mt-1 block text-left text-[13px] text-brass" onClick={() => setFilter(album.filter)}>
+              {album.name}
+            </button>
+          ))}
+          <p className="mt-3 text-[11px] leading-relaxed text-faint">
+            Tasten: 0–5 Sterne, 6 rot, 7 gelb, 8 grün, 9 blau, L lila, P behalten, X aussortieren.
+          </p>
+          <label className="mt-2 flex items-center gap-2 text-[12px] text-ink-soft">
+            <input type="checkbox" checked={props.catalog.xmpSidecars === true} onChange={(event) => void window.api.setXmpSidecars(event.target.checked).then(props.onCatalog)} />
+            Bewertung als XMP neben das Original
+          </label>
+        </section>
         <section>
           <h2 className="text-[11px] tracking-[0.16em] text-faint uppercase">Bestand</h2>
           <ul className="mt-2 space-y-1 text-[13px]">
@@ -109,8 +180,8 @@ export function LibraryView(props: LibraryViewProps) {
           </section>
         )}
       </aside>
-      <div data-library-scroll className="min-h-0 overflow-auto p-4">
-        {kept.length === 0 ? (
+      <div className="flex min-h-0 flex-col p-4">
+        {props.photos.length === 0 ? (
           <EmptyLibrary
             total={props.photos.length}
             onImportFolder={props.onImportFolder}
@@ -136,22 +207,93 @@ export function LibraryView(props: LibraryViewProps) {
               <Save className="size-4" /> Alle sichern
             </Button>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">
-            {kept.map((photo) => (
-              <PhotoTile
-                key={photo.id}
-                photo={photo}
-                series={photo.groupId ? seriesSize.get(photo.groupId) ?? 0 : 0}
-                selected={photo.id === props.selectedId}
-                src={thumbUrl(photo)}
-                onSelect={props.onSelect}
-                onOpen={props.onOpen}
-              />
-            ))}
-          </div>
+          <FilterBar filter={filter} onChange={setFilter} onSave={() => void window.api.saveSmartAlbum(filter.text || 'Mein Filter', filter).then(props.onCatalog)} />
+          {picked.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-white/5 px-3 py-2 text-[12px]">
+              <span>{picked.length} ausgewählt</span>
+              <button onClick={() => void window.api.setRating(picked, 5).then(props.onCatalog)}>5 Sterne</button>
+              <button onClick={() => void window.api.setColor(picked, 'rot').then(props.onCatalog)}>Rot</button>
+              <input className="rounded bg-black/30 px-2 py-1" value={keyword} placeholder="Stichwort" onChange={(event) => setKeyword(event.target.value)} />
+              <button onClick={() => void window.api.setKeywords(picked, keyword.split(',')).then(props.onCatalog)}>Stichwort setzen</button>
+              <select className="rounded bg-black/30 px-2 py-1" defaultValue="" onChange={(event) => { if (event.target.value) void window.api.applyLook(picked, event.target.value).then(props.onCatalog) }}>
+                <option value="">Look</option>
+                {LOOKS.map((look) => <option key={look.id} value={look.id}>{look.name}</option>)}
+              </select>
+              <button onClick={() => void window.api.autoPerfect(picked).then(props.onCatalog)}>Automatisch perfekt</button>
+              <button
+                onClick={() => {
+                  void window.api.chooseOutputDir().then((directory) => {
+                    if (!directory) return
+                    return window.api.exportPhotos({ directory, format: 'jpeg', quality: 92, scope: 'selected', selectedIds: picked })
+                  })
+                }}
+              >
+                Exportieren
+              </button>
+            </div>
+          )}
+          <VirtualGrid
+            items={kept}
+            minTile={210}
+            rowHeight={196}
+            keyOf={(photo) => photo.id}
+            render={(photo) => (
+              <div
+                draggable
+                onDragStart={(event) => event.dataTransfer.setData('text/photo-id', photo.id)}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey) {
+                    setPicked((current) => current.includes(photo.id) ? current.filter((id) => id !== photo.id) : [...current, photo.id])
+                  } else setPicked([photo.id])
+                }}
+              >
+                <PhotoTile
+                  photo={photo}
+                  series={photo.groupId ? seriesSize.get(photo.groupId) ?? 0 : 0}
+                  selected={photo.id === props.selectedId || picked.includes(photo.id)}
+                  src={thumbUrl(photo)}
+                  onSelect={props.onSelect}
+                  onOpen={props.onOpen}
+                />
+              </div>
+            )}
+          />
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+function FilterBar(props: { filter: LibraryFilter; onChange: (filter: LibraryFilter) => void; onSave: () => void }) {
+  const set = (patch: Partial<LibraryFilter>): void => props.onChange({ ...props.filter, ...patch })
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px]">
+      <input className="rounded bg-black/30 px-2 py-1" placeholder="Suchen" value={props.filter.text} onChange={(event) => set({ text: event.target.value })} />
+      <select className="rounded bg-black/30 px-2 py-1" value={props.filter.minStars} onChange={(event) => set({ minStars: Number(event.target.value) })}>
+        <option value={0}>Sterne</option>
+        {[1, 2, 3, 4, 5].map((star) => <option key={star} value={star}>{star}+ Sterne</option>)}
+      </select>
+      <select className="rounded bg-black/30 px-2 py-1" value={props.filter.color} onChange={(event) => set({ color: event.target.value as LibraryFilter['color'] })}>
+        <option value="">Farbe</option>
+        {COLOR_LABELS.map((color) => <option key={color.id} value={color.id}>{color.name}</option>)}
+      </select>
+      <select className="rounded bg-black/30 px-2 py-1" value={props.filter.flag} onChange={(event) => set({ flag: event.target.value as LibraryFilter['flag'] })}>
+        <option value="">Flagge</option>
+        <option value="pick">Auswahl</option>
+        <option value="reject">Aussortiert</option>
+      </select>
+      <select className="rounded bg-black/30 px-2 py-1" value={props.filter.date} onChange={(event) => set({ date: event.target.value as LibraryFilter['date'] })}>
+        <option value="">Datum</option>
+        <option value="today">Heute</option>
+        <option value="week">Diese Woche</option>
+      </select>
+      <input className="w-24 rounded bg-black/30 px-2 py-1" placeholder="Kamera" value={props.filter.camera} onChange={(event) => set({ camera: event.target.value })} />
+      <input className="w-24 rounded bg-black/30 px-2 py-1" placeholder="Objektiv" value={props.filter.lens} onChange={(event) => set({ lens: event.target.value })} />
+      <input className="w-16 rounded bg-black/30 px-2 py-1" placeholder="ISO ab" value={props.filter.isoMin || ''} onChange={(event) => set({ isoMin: Number(event.target.value) || 0 })} />
+      <input className="w-20 rounded bg-black/30 px-2 py-1" placeholder="Dateityp" value={props.filter.fileType} onChange={(event) => set({ fileType: event.target.value })} />
+      <input className="w-24 rounded bg-black/30 px-2 py-1" placeholder="Stichwort" value={props.filter.keyword} onChange={(event) => set({ keyword: event.target.value })} />
+      <button className="text-brass" onClick={props.onSave}>Als smartes Album</button>
     </div>
   )
 }
@@ -219,7 +361,9 @@ const PhotoTile = memo(function PhotoTile(props: {
       <div className="flex items-center justify-between gap-2 px-2.5 py-2">
         <div className="min-w-0">
           <div className="truncate text-[12px]">{props.photo.fileName}</div>
-          <div className="text-[11px] text-faint">Schärfe {formatScore(props.photo.sharpnessScore)}</div>
+          <div className="text-[11px] text-faint">
+            {'★'.repeat(props.photo.rating ?? 0)}{props.photo.color ? ` · ${props.photo.color}` : ''} · Schärfe {formatScore(props.photo.sharpnessScore)}
+          </div>
         </div>
         {props.series > 1 && (
           <span className="shrink-0 rounded bg-keep/15 px-1.5 py-0.5 text-[10px] text-keep" title="Aus einer Serie ähnlicher Fotos wurde automatisch die beste Aufnahme behalten">
@@ -251,6 +395,8 @@ const PhotoTile = memo(function PhotoTile(props: {
   a.photo.sharpnessScore === b.photo.sharpnessScore &&
   a.photo.developedFrom === b.photo.developedFrom &&
   a.photo.motif === b.photo.motif &&
+  a.photo.rating === b.photo.rating &&
+  a.photo.color === b.photo.color &&
   a.series === b.series
 )
 

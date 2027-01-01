@@ -169,12 +169,22 @@ export interface PhotoRecord {
   /** Bewertung 0–100 für die Auswahl. */
   raceScore?: number
   favorite?: boolean
+  /** Sterne 0–5. */
+  rating?: number
+  color?: 'rot' | 'gelb' | 'gruen' | 'blau' | 'lila' | null
+  flag?: 'pick' | 'reject' | null
+  keywords?: string[]
+  lens?: string
+  iso?: number | null
 }
 
 export interface Catalog {
   version: 1
   settings: Settings
   photos: PhotoRecord[]
+  albums?: { id: string; name: string; photoIds: string[] }[]
+  smartAlbums?: { id: string; name: string; filter: import('./library').LibraryFilter }[]
+  xmpSidecars?: boolean
 }
 
 export interface JobProgress {
@@ -234,6 +244,7 @@ export interface ExportOptions {
   quality: number
   scope: 'kept' | 'selected'
   selectedId?: string | null
+  selectedIds?: string[]
 }
 
 export interface ExportResult {

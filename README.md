@@ -23,6 +23,7 @@ Windows 10 und 11, 64 Bit. Keine weiteren Programme nötig.
 6. **Entrauschen**: ein Tipp entfernt Korn. **Schärfen** hat Radius, Detail und Maskierung, damit Himmel und Schnee glatt bleiben.
 7. **RAW**: Kamera-RAW wird entwickelt. **Objektivkorrektur** richtet Verzeichnung, Vignette und Farbsäume.
 8. **Beste auswählen**: Serien prüfen, Favorit behalten. **Schnee weiß** macht Schnee hell und neutral.
+9. **Bibliothek**: Sterne mit 0–5, Farben mit 6–9 und L, P behalten, X aussortieren. Filter und Alben links, Tastenhilfe in der Seitenleiste.
 6. **Zuschneiden & Drehen**: Seitenverhältnis, Drehen um 90°, Begradigen.
 7. **Alle sichern** schreibt alle behaltenen Fotos als JPEG in einen Ordner.
 

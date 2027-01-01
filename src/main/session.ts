@@ -34,9 +34,13 @@ import { createMask, type MaskKind } from '../shared/masks'
 import { groupBursts, pickBurst, type RacePhoto } from '../shared/race'
 import { suggestSnowEdits } from '../shared/snow'
 import { scoreThumb } from './engine/raceScore'
+import { CatalogDb, type LibraryState } from './catalogDb'
+import { EMPTY_FILTER, type ColorLabel, type LibraryFilter } from '../shared/library'
+import { writeSidecar } from './engine/xmp'
+import { watch, type FSWatcher } from 'node:fs'
 
 /** Erhöhen, wenn sich die Analyse ändert: alte Zwischenspeicher-Einträge werden dann ignoriert. */
-const ANALYSIS_VERSION = 2
+const ANALYSIS_VERSION = 3
 
 const IDLE: JobProgress = { active: false, phase: 'idle', current: 0, total: 0, label: '' }
 
@@ -52,6 +56,11 @@ export class Session {
   private readonly catalogPath: string
   private readonly thumbDir: string
   private readonly analysisDir: string
+  private readonly dbPath: string
+  private db: CatalogDb | null = null
+  private library: LibraryState = { albums: [], smartAlbums: [], folders: [], xmpSidecars: false }
+  private watchers: FSWatcher[] = []
+  private watchTimer: NodeJS.Timeout | null = null
 
   constructor(
     readonly pool: ImagePool,
@@ -60,6 +69,7 @@ export class Session {
   ) {
     const root = app.getPath('userData')
     this.catalogPath = join(root, 'catalog.json')
+    this.dbPath = join(root, 'catalog.sqlite')
     this.thumbDir = join(root, 'cache', 'thumbs')
     this.analysisDir = join(root, 'cache', 'analysis')
   }
@@ -67,6 +77,19 @@ export class Session {
   async init(): Promise<void> {
     await mkdir(this.thumbDir, { recursive: true })
     await mkdir(this.analysisDir, { recursive: true })
+    this.db = new CatalogDb(this.dbPath)
+    const stored = this.db.load()
+    if (stored) {
+      for (const photo of stored.catalog.photos) {
+        photo.edits = sanitizeEdits(photo.edits)
+        photo.autoEdits = sanitizeEdits(photo.autoEdits)
+      }
+      this.catalog = stored.catalog
+      this.library = stored.library
+      this.ensureSmartAlbum()
+      this.startWatchers()
+      return
+    }
     try {
       const raw = await readFile(this.catalogPath, 'utf8')
       const parsed = JSON.parse(raw) as Catalog
@@ -81,10 +104,18 @@ export class Session {
     } catch {
       this.catalog = { version: 1, settings: { ...DEFAULT_SETTINGS }, photos: [] }
     }
+    this.ensureSmartAlbum()
+    await this.persist()
+    this.startWatchers()
   }
 
   getCatalog(): Catalog {
-    return this.catalog
+    return {
+      ...this.catalog,
+      albums: this.library.albums,
+      smartAlbums: this.library.smartAlbums,
+      xmpSidecars: this.library.xmpSidecars
+    }
   }
 
   async importDialog(kind: 'files' | 'folder'): Promise<void> {
@@ -168,7 +199,7 @@ export class Session {
       if (dirty) {
         this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
         dirty = false
-        this.emit('catalog:update', this.catalog)
+        this.emit('catalog:update', this.getCatalog())
       }
       const remaining = totalCount - finishedCount
       const elapsed = (now - started) / 1000
@@ -191,6 +222,16 @@ export class Session {
     try {
       while (this.importPending.length > 0 && !this.cancelRequested) {
         const batch = this.importPending.splice(0)
+        for (const target of batch) {
+          try {
+            if ((await stat(target)).isDirectory() && !this.library.folders.includes(target)) {
+              this.library.folders.push(target)
+            }
+          } catch {
+            /* Pfad inzwischen weg */
+          }
+        }
+        this.startWatchers()
         const files = await collectImages(batch)
         const known = new Set(this.catalog.photos.map((photo) => photo.sourcePath))
         const queued = new Set<string>()
@@ -295,8 +336,8 @@ export class Session {
     }
     this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   async setEdits(id: string, edits: EditParams): Promise<void> {
@@ -329,8 +370,8 @@ export class Session {
       lensCa: photo.edits.lensCa
     }
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   /** Motiv aus der kleinen Listenvorschau bestimmen (für ältere Kataloge ohne Motiv). */
@@ -359,7 +400,7 @@ export class Session {
     }
     if (changed) {
       this.queueSave()
-      this.emit('catalog:update', this.catalog)
+      this.emit('catalog:update', this.getCatalog())
     }
   }
 
@@ -393,9 +434,9 @@ export class Session {
       }
     }
     await this.persist()
-    this.emit('catalog:update', this.catalog)
+    this.emit('catalog:update', this.getCatalog())
     this.notice('info', `${targets.length} ${targets.length === 1 ? 'Foto' : 'Fotos'} automatisch verbessert – jeweils mit dem passenden Look. Feinschliff: Foto doppelklicken.`)
-    return this.catalog
+    return this.getCatalog()
   }
 
   /** Eine Bearbeitung (ohne Drehung und Zuschnitt) auf andere Fotos übertragen. */
@@ -413,8 +454,8 @@ export class Session {
       }
     }
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   async resetEdits(id: string): Promise<Catalog> {
@@ -422,8 +463,8 @@ export class Session {
     if (!photo) return this.catalog
     photo.edits = cloneEdits(NEUTRAL_EDITS)
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   async restore(ids: string[]): Promise<Catalog> {
@@ -433,8 +474,8 @@ export class Session {
     }
     this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   /** Skirennen: Serien bilden, beste Aufnahme behalten, unscharfe aussortieren. Dateien bleiben. */
@@ -482,9 +523,9 @@ export class Session {
     this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
     await this.persist()
     this.progress(IDLE)
-    this.emit('catalog:update', this.catalog)
+    this.emit('catalog:update', this.getCatalog())
     this.notice('info', 'Beste Aufnahmen ausgewählt. Aussortierte Fotos liegen unter „Aussortiert“, die Dateien bleiben.')
-    return this.catalog
+    return this.getCatalog()
   }
 
   async setFavorite(id: string): Promise<Catalog> {
@@ -501,8 +542,8 @@ export class Session {
     photo.pin = 'kept'
     this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   async trashRejected(): Promise<Catalog> {
@@ -517,9 +558,9 @@ export class Session {
     const gone = new Set(rejected.map((photo) => photo.id))
     this.catalog.photos = this.catalog.photos.filter((photo) => !gone.has(photo.id))
     await this.persist()
-    this.emit('catalog:update', this.catalog)
+    this.emit('catalog:update', this.getCatalog())
     this.notice('info', `${rejected.length} Fotos in den Papierkorb verschoben.`)
-    return this.catalog
+    return this.getCatalog()
   }
 
   async snowWhite(id: string, wholeBurst: boolean): Promise<Catalog> {
@@ -533,8 +574,8 @@ export class Session {
       item.edits = edits
     }
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   private async applySnowIfNeeded(photo: PhotoRecord, edits: EditParams, force = false): Promise<void> {
@@ -558,8 +599,8 @@ export class Session {
     }
     this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   async removeFromLibrary(ids: string[]): Promise<Catalog> {
@@ -569,9 +610,9 @@ export class Session {
       this.catalog.settings
     )
     await this.persist()
-    this.emit('catalog:update', this.catalog)
+    this.emit('catalog:update', this.getCatalog())
     this.notice('info', 'Aus der Bibliothek genommen. Die Dateien auf der Festplatte bleiben erhalten.')
-    return this.catalog
+    return this.getCatalog()
   }
 
   async preview(
@@ -724,7 +765,10 @@ export class Session {
   async exportPhotos(options: ExportOptions): Promise<ExportResult> {
     if (this.busy) throw new Error('Es läuft bereits ein Vorgang.')
     const selected = this.catalog.photos.filter((photo) => {
-      if (options.scope === 'selected') return photo.id === options.selectedId
+      if (options.scope === 'selected') {
+        if (options.selectedIds?.length) return options.selectedIds.includes(photo.id)
+        return photo.id === options.selectedId
+      }
       return photo.status === 'kept'
     })
     if (typeof options.directory !== 'string' || options.directory.includes('\0') || !isAbsolute(options.directory)) {
@@ -775,7 +819,7 @@ export class Session {
       this.progress(IDLE)
       this.busy = false
       await this.persist()
-      this.emit('catalog:update', this.catalog)
+      this.emit('catalog:update', this.getCatalog())
     }
     if (failed.length) this.notice('error', `Nicht exportiert: ${failed.slice(0, 3).join(' · ')}`)
     return { exported: files.length, directory: options.directory, files }
@@ -816,7 +860,7 @@ export class Session {
   ownsPath(target: string): boolean {
     if (!isImportablePath(target)) return false
     const resolved = resolve(target)
-    return this.catalog.photos.some((photo) => {
+    return this.getCatalog().photos.some((photo) => {
       const source = resolve(photo.sourcePath)
       return resolved === source || resolved === dirname(source)
     })
@@ -863,8 +907,8 @@ export class Session {
     const mask = createMask(kind, photo.edits.masks ?? [], randomUUID())
     photo.edits = { ...sanitizeEdits(photo.edits), masks: [...(photo.edits.masks ?? []), mask] }
     await this.persist()
-    this.emit('catalog:update', this.catalog)
-    return this.catalog
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
   }
 
   async maskOverlay(id: string, maskId: string, maxEdge: number): Promise<MaskOverlayPayload | null> {
@@ -924,7 +968,11 @@ export class Session {
       developedFrom: analyzed.developedFrom,
       usedEmbeddedPreview: analyzed.usedEmbeddedPreview,
       camera: analyzed.camera,
-      motif: analyzed.motif
+      lens: analyzed.lens,
+      iso: analyzed.iso ?? null,
+      motif: analyzed.motif,
+      rating: 0,
+      keywords: []
     }
   }
 
@@ -950,9 +998,125 @@ export class Session {
   }
 
   private async persist(): Promise<void> {
+    if (this.db) this.db.save(this.catalog, this.library)
     const temporary = `${this.catalogPath}.tmp`
-    await writeFile(temporary, JSON.stringify(this.catalog))
+    await writeFile(temporary, JSON.stringify(this.getCatalog()))
     await rename(temporary, this.catalogPath)
+  }
+
+  async setRating(ids: string[], rating: number): Promise<Catalog> {
+    const value = Math.max(0, Math.min(5, Math.round(rating)))
+    for (const photo of this.photosById(ids)) photo.rating = value
+    await this.afterLibraryChange(ids)
+    return this.getCatalog()
+  }
+
+  async setColor(ids: string[], color: ColorLabel | null): Promise<Catalog> {
+    for (const photo of this.photosById(ids)) photo.color = color
+    await this.afterLibraryChange(ids)
+    return this.getCatalog()
+  }
+
+  async setFlag(ids: string[], flag: 'pick' | 'reject' | null): Promise<Catalog> {
+    for (const photo of this.photosById(ids)) {
+      photo.flag = flag
+      photo.pin = flag === 'pick' ? 'kept' : flag === 'reject' ? 'blurry' : null
+    }
+    this.catalog.photos = applyCulling(this.catalog.photos, this.catalog.settings)
+    await this.afterLibraryChange(ids)
+    return this.getCatalog()
+  }
+
+  async setKeywords(ids: string[], keywords: string[]): Promise<Catalog> {
+    const clean = keywords.map((word) => word.trim()).filter((word) => word.length > 0 && word.length < 40).slice(0, 20)
+    for (const photo of this.photosById(ids)) photo.keywords = clean
+    await this.afterLibraryChange(ids)
+    return this.getCatalog()
+  }
+
+  async createAlbum(name: string): Promise<Catalog> {
+    const trimmed = name.trim().slice(0, 60)
+    if (trimmed) this.library.albums.push({ id: randomUUID(), name: trimmed, photoIds: [] })
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  async addToAlbum(albumId: string, ids: string[]): Promise<Catalog> {
+    const album = this.library.albums.find((item) => item.id === albumId)
+    if (album) {
+      for (const id of ids) if (!album.photoIds.includes(id)) album.photoIds.push(id)
+    }
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  async saveSmartAlbum(name: string, filter: LibraryFilter): Promise<Catalog> {
+    const trimmed = name.trim().slice(0, 60)
+    if (trimmed) this.library.smartAlbums.push({ id: randomUUID(), name: trimmed, filter: { ...EMPTY_FILTER, ...filter } })
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  async applyLook(ids: string[], preset: string): Promise<Catalog> {
+    for (const photo of this.photosById(ids)) {
+      photo.edits = { ...sanitizeEdits(photo.edits), preset, presetStrength: photo.edits.presetStrength || 70 }
+    }
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  async setXmpSidecars(enabled: boolean): Promise<Catalog> {
+    this.library.xmpSidecars = enabled
+    if (enabled) {
+      for (const photo of this.catalog.photos) await writeSidecar(photo)
+    }
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  private photosById(ids: string[]): PhotoRecord[] {
+    const wanted = new Set(ids)
+    return this.getCatalog().photos.filter((photo) => wanted.has(photo.id))
+  }
+
+  private async afterLibraryChange(ids: string[]): Promise<void> {
+    if (this.library.xmpSidecars) {
+      for (const photo of this.photosById(ids)) await writeSidecar(photo)
+    }
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+  }
+
+  private ensureSmartAlbum(): void {
+    if (this.library.smartAlbums.some((album) => album.name === 'Alle 5 Sterne von heute')) return
+    this.library.smartAlbums.push({
+      id: 'smart-today-5',
+      name: 'Alle 5 Sterne von heute',
+      filter: { ...EMPTY_FILTER, minStars: 5, date: 'today' }
+    })
+  }
+
+  private startWatchers(): void {
+    for (const watcher of this.watchers) watcher.close()
+    this.watchers = []
+    for (const folder of this.library.folders) {
+      try {
+        const watcher = watch(folder, { recursive: true }, () => {
+          if (this.watchTimer) clearTimeout(this.watchTimer)
+          this.watchTimer = setTimeout(() => {
+            void this.importPaths([folder])
+          }, 800)
+        })
+        this.watchers.push(watcher)
+      } catch {
+        /* Ordner nicht beobachtbar */
+      }
+    }
   }
 }
 

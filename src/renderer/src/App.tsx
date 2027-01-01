@@ -76,11 +76,13 @@ export default function App() {
     const offLicenses = window.api.onLicensesRequest(() => {
       void window.api.readLicenses().then(setLicenses)
     })
-    const enter = (): void => {
+    const enter = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('text/photo-id')) return
       dragDepth.current += 1
       setDragging(true)
     }
-    const leave = (): void => {
+    const leave = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('text/photo-id')) return
       dragDepth.current = Math.max(0, dragDepth.current - 1)
       if (dragDepth.current === 0) setDragging(false)
     }
@@ -319,6 +321,8 @@ export default function App() {
           {view === 'library' && (
             <LibraryView
               photos={catalog.photos}
+              catalog={catalog}
+              onCatalog={setCatalog}
               settings={catalog.settings}
               selectedId={selectedId}
               onSelect={setSelectedId}

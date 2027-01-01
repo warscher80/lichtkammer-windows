@@ -7,6 +7,7 @@ import { hashToHex, perceptualHashFromGray } from './hash'
 import { decodeSensorRaw, isSensorRaw, readEmbeddedPreview, readSensorCamera } from './rawDecode'
 import { applyLensCorrection, type LensShot } from './lens'
 import { extractLargestJpeg } from './rawExtract'
+import { readShotMeta } from './exifMeta'
 import { buildChannelLut } from '../../shared/color'
 import { effectiveEdits, LOOKS, monochromeAmount } from '../../shared/looks'
 import { hasColorWork, type DevelopedFrom, type EditParams } from '../../shared/types'
@@ -38,6 +39,8 @@ export interface AnalyzeResult {
   developedFrom: DevelopedFrom
   usedEmbeddedPreview: boolean
   camera?: string
+  lens?: string
+  iso?: number | null
   motif?: 'portrait' | 'landscape' | 'night' | 'other'
 }
 
@@ -82,6 +85,7 @@ export async function analyzeFile(filePath: string): Promise<AnalyzeResult> {
   const stats = measureStats(base.data)
   const score = varianceToScore(sharpness)
   const autoEdits = suggestEdits(stats, score)
+  const shotMeta = readShotMeta(file)
   const thumb = await renderDecoded(
     {
       data: small.data,
@@ -112,7 +116,9 @@ export async function analyzeFile(filePath: string): Promise<AnalyzeResult> {
     thumb: thumb.buffer,
     developedFrom: base.developedFrom,
     usedEmbeddedPreview: base.developedFrom === 'embedded-preview',
-    camera: base.camera,
+    camera: base.camera ?? shotMeta.camera,
+    lens: shotMeta.lens,
+    iso: shotMeta.iso ?? null,
     motif: detectMotif(small.data, small.info.width, small.info.height)
   }
 }
