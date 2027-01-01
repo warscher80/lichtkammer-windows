@@ -11,6 +11,10 @@ export interface RawPhoto {
   fullHeight: number
 }
 
+function lensStamp(edits: EditParams): string {
+  return `${edits.lensCorrection ? 1 : 0}:${edits.lensDistortion}:${edits.lensVignette}:${edits.lensCa}`
+}
+
 export interface EngineState {
   id: string | null
   edits: EditParams
@@ -150,7 +154,13 @@ export class GpuEngine {
     this.state = state
     this.fitEdge = fitEdgeFor(state.stageWidth, state.stageHeight)
     if (this.fitEdge !== storedFitEdge) saveFitEdge(this.fitEdge)
-    if (!previous || previous.id !== state.id) this.select(state.id)
+    if (!previous || previous.id !== state.id || lensStamp(previous.edits) !== lensStamp(state.edits)) {
+      if (previous && previous.id === state.id) {
+        this.textures.clear()
+        this.raws.clear()
+      }
+      this.select(state.id)
+    }
     else if (state.zoom > 1.25 && this.needsBig()) void this.loadBig(state.id)
     this.requestDraw()
     void this.ensureMasks()

@@ -319,7 +319,11 @@ export class Session {
       denoise: photo.edits.denoise,
       sharpenRadius: photo.edits.sharpenRadius,
       sharpenDetail: photo.edits.sharpenDetail,
-      sharpenMask: photo.edits.sharpenMask
+      sharpenMask: photo.edits.sharpenMask,
+      lensCorrection: photo.edits.lensCorrection,
+      lensDistortion: photo.edits.lensDistortion,
+      lensVignette: photo.edits.lensVignette,
+      lensCa: photo.edits.lensCa
     }
     await this.persist()
     this.emit('catalog:update', this.catalog)
@@ -377,7 +381,11 @@ export class Session {
         denoise: photo.edits.denoise,
         sharpenRadius: photo.edits.sharpenRadius,
         sharpenDetail: photo.edits.sharpenDetail,
-        sharpenMask: photo.edits.sharpenMask
+        sharpenMask: photo.edits.sharpenMask,
+        lensCorrection: photo.edits.lensCorrection,
+        lensDistortion: photo.edits.lensDistortion,
+        lensVignette: photo.edits.lensVignette,
+        lensCa: photo.edits.lensCa
       }
     }
     await this.persist()
@@ -492,16 +500,21 @@ export class Session {
     const maxEdge = clamp(Math.round(edge), 200, 4096)
     try {
       if (purpose === 'prefetch') {
-        return await this.pool.decode(photo.sourcePath, maxEdge, { affinity: photo.sourcePath, priority: 1 })
+        return await this.pool.decode(photo.sourcePath, maxEdge, { affinity: photo.sourcePath, priority: 1 }, photo.edits)
       }
       if (purpose === 'tiny') {
-        return await this.pool.decode(photo.sourcePath, maxEdge, { supersede: 'raw:tiny', priority: 2 })
+        return await this.pool.decode(photo.sourcePath, maxEdge, { supersede: 'raw:tiny', priority: 2 }, photo.edits)
       }
-      return await this.pool.decode(photo.sourcePath, maxEdge, {
-        affinity: photo.sourcePath,
-        supersede: `raw:${purpose}:${maxEdge >= 3000 ? 'big' : 'fit'}`,
-        priority: 2
-      })
+      return await this.pool.decode(
+        photo.sourcePath,
+        maxEdge,
+        {
+          affinity: photo.sourcePath,
+          supersede: `raw:${purpose}:${maxEdge >= 3000 ? 'big' : 'fit'}`,
+          priority: 2
+        },
+        photo.edits
+      )
     } catch (error) {
       if (error instanceof SupersededError) return null
       throw error

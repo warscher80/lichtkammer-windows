@@ -21,6 +21,7 @@ Windows 10 und 11, 64 Bit. Keine weiteren Programme nötig.
 4. Feinschliff rechts: Belichtung, Kontrast, Lichter, Tiefen, Weiß, Schwarz, Temperatur, Tönung (mit Auto-Weißabgleich), Dynamik, Sättigung, Farben einzeln (8 Farbbereiche), Klarheit, Schärfen, Rauschen, Himmel verbessern.
 5. **Masken**: Himmel, Person, Hintergrund oder Pinsel antippen und den Bereich getrennt bearbeiten.
 6. **Entrauschen**: ein Tipp entfernt Korn. **Schärfen** hat Radius, Detail und Maskierung, damit Himmel und Schnee glatt bleiben.
+7. **RAW**: Kamera-RAW wird entwickelt. **Objektivkorrektur** richtet Verzeichnung, Vignette und Farbsäume.
 6. **Zuschneiden & Drehen**: Seitenverhältnis, Drehen um 90°, Begradigen.
 7. **Alle sichern** schreibt alle behaltenen Fotos als JPEG in einen Ordner.
 

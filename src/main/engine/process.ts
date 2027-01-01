@@ -4,7 +4,8 @@ import { readFile, stat } from 'node:fs/promises'
 import sharp from 'sharp'
 import { suggestEdits, varianceToScore, type ImageStats } from './auto'
 import { hashToHex, perceptualHashFromGray } from './hash'
-import { decodeSensorRaw, isSensorRaw } from './rawDecode'
+import { decodeSensorRaw, isSensorRaw, readEmbeddedPreview, readSensorCamera } from './rawDecode'
+import { applyLensCorrection, type LensShot } from './lens'
 import { extractLargestJpeg } from './rawExtract'
 import { buildChannelLut } from '../../shared/color'
 import { effectiveEdits, LOOKS, monochromeAmount } from '../../shared/looks'
@@ -59,7 +60,7 @@ const THUMB_EDGE = 480
  */
 export async function analyzeFile(filePath: string): Promise<AnalyzeResult> {
   const file = await readFile(filePath)
-  const base = await openImage(filePath, ANALYSIS_EDGE, file)
+  const base = await openForAnalysis(filePath, file)
   // Schärfe wie bisher auf 480 px gemessen; die RGB-Kopie in gleicher Größe dient der Vorschau.
   const rawInput = { raw: { width: base.width, height: base.height, channels: 3 as const } }
   const [gray, small] = await Promise.all([
@@ -153,7 +154,7 @@ export async function buildMaskRaster(options: {
   maxEdge: number
   ignoreCrop?: boolean
 }): Promise<{ data: Uint8Array; width: number; height: number } | null> {
-  const decoded = await openImageCached(options.filePath, options.maxEdge)
+  const decoded = correctDecoded(await openImageCached(options.filePath, options.maxEdge), options.edits)
   const effective = effectiveEdits(options.edits)
   const geo = await applyGeometry(decoded.data, decoded.width, decoded.height, effective, options.ignoreCrop === true)
   const raster = await rasterForMask(options.mask, decoded, geo, effective, options.ignoreCrop === true, options.photoId)
@@ -163,7 +164,7 @@ export async function buildMaskRaster(options: {
 
 /** Kleine Vorschauen aller Looks für das aktuelle Foto. */
 export async function renderLooks(options: { filePath: string; edits: EditParams; edge: number; photoId?: string }): Promise<Buffer[]> {
-  const decoded = await openImageCached(options.filePath, options.edge)
+  const decoded = correctDecoded(await openImageCached(options.filePath, options.edge), options.edits)
   const results: Buffer[] = []
   for (const look of LOOKS) {
     const edits = { ...options.edits, preset: look.id, presetStrength: 100, crop: options.edits.crop }
@@ -229,6 +230,28 @@ export interface Decoded {
   fullHeight: number
   developedFrom: DevelopedFrom
   camera?: string
+  lens?: LensShot
+}
+
+/** Import und Bibliothek: RAW über die eingebettete Vorschau, damit tausende Dateien schnell bleiben. */
+async function openForAnalysis(filePath: string, file: Buffer): Promise<Decoded> {
+  if (isSensorRaw(filePath)) {
+    const preview = (await readEmbeddedPreview(filePath, file)) ?? extractLargestJpeg(file)
+    if (preview) {
+      try {
+        const decoded = await decode(preview, ANALYSIS_EDGE)
+        const camera = await readSensorCamera(filePath, file)
+        return {
+          ...decoded,
+          developedFrom: camera === null ? 'embedded-preview' : 'sensor',
+          camera: camera ?? undefined
+        }
+      } catch {
+        /* Sensorweg unten */
+      }
+    }
+  }
+  return openImage(filePath, ANALYSIS_EDGE, file)
 }
 
 async function openImage(filePath: string, maxEdge: number, file?: Buffer): Promise<Decoded> {
@@ -243,7 +266,8 @@ async function openImage(filePath: string, maxEdge: number, file?: Buffer): Prom
         fullWidth: sensor.fullWidth,
         fullHeight: sensor.fullHeight,
         developedFrom: 'sensor',
-        camera: sensor.camera
+        camera: sensor.camera,
+        lens: sensor.lens
       }
     } catch {
       // Keine Sensordaten (oder unbekanntes Format): eingebettete Vorschau.
@@ -457,6 +481,7 @@ export async function renderRaw(
 ): Promise<{ data: Buffer; width: number; height: number; histogram: number[] }> {
   const effective = effectiveEdits(edits)
   const mono = monochromeAmount(edits)
+  decoded = correctDecoded(decoded, effective)
   const geo = await applyGeometry(decoded.data, decoded.width, decoded.height, effective, ignoreCrop)
   const cleaned = await maybeDenoise(geo.data, geo.width, geo.height, effective, '')
   const sky = effective.skyEnhance ? await buildSkyMask(cleaned, geo.width, geo.height) : null
@@ -477,9 +502,15 @@ async function maybeDenoise(
   return applyDenoise(pixels, width, height, edits.denoise, photoId || 'anon')
 }
 
+function correctDecoded(decoded: Decoded, edits: EditParams): Decoded {
+  const data = applyLensCorrection(decoded.data, decoded.width, decoded.height, decoded.lens ?? null, edits)
+  return data === decoded.data ? decoded : { ...decoded, data }
+}
+
 /** Dekodiertes Foto in Bildschirmgröße (roh, RGB) für die Grafikkarten-Vorschau. */
-export async function decodeRaw(filePath: string, maxEdge: number): Promise<Decoded> {
-  return openImageCached(filePath, maxEdge)
+export async function decodeRaw(filePath: string, maxEdge: number, edits?: EditParams): Promise<Decoded> {
+  const decoded = await openImageCached(filePath, maxEdge)
+  return edits ? correctDecoded(decoded, edits) : decoded
 }
 
 async function renderDecoded(
@@ -494,6 +525,7 @@ async function renderDecoded(
 ): Promise<RenderResult> {
   const effective = effectiveEdits(edits)
   const mono = monochromeAmount(edits)
+  decoded = correctDecoded(decoded, effective)
   const geo = await applyGeometry(decoded.data, decoded.width, decoded.height, effective, ignoreCrop)
   const cleaned = await maybeDenoise(geo.data, geo.width, geo.height, effective, photoId)
   const sky = effective.skyEnhance ? await buildSkyMask(cleaned, geo.width, geo.height) : null

@@ -31,6 +31,13 @@ export interface SensorImage {
   fullWidth: number
   fullHeight: number
   camera: string
+  lens: {
+    cameraMake: string
+    cameraModel: string
+    lensModel: string
+    focal: number
+    aperture: number
+  }
 }
 
 interface FlashModule {
@@ -61,12 +68,12 @@ export async function decodeSensorRaw(filePath: string, maxEdge: number, file?: 
     const fullHeight = raw.metadata.height
     const longEdge = Math.max(fullWidth, fullHeight)
     const target = maxEdge > 0 ? maxEdge : Math.min(longEdge, 10000)
-    const halfIsEnough = target <= longEdge / 2
+    const preview = target > 0 && target <= 900
     const frame = await raw.decode({
       output: 'rgba8',
-      demosaic: halfIsEnough ? 'half-size' : 'bilinear',
+      demosaic: preview ? 'half-size' : 'auto',
       whiteBalance: 'as-shot',
-      highlights: 'blend',
+      highlights: preview ? 'blend' : 'reconstruct',
       backend: 'cpu',
       noiseReduction: 'low'
     })
@@ -80,10 +87,49 @@ export async function decodeSensorRaw(filePath: string, maxEdge: number, file?: 
       height: frame.height,
       fullWidth,
       fullHeight,
-      camera: raw.metadata.camera?.name ?? raw.metadata.camera?.model ?? ''
+      camera: raw.metadata.camera?.name ?? raw.metadata.camera?.model ?? '',
+      lens: {
+        cameraMake: raw.metadata.camera?.canonicalMake ?? raw.metadata.camera?.make ?? '',
+        cameraModel: raw.metadata.camera?.canonicalModel ?? raw.metadata.camera?.model ?? '',
+        lensModel: raw.metadata.lens?.model ?? '',
+        focal: raw.metadata.exposure?.focalLength ?? 0,
+        aperture: raw.metadata.exposure?.fNumber ?? 0
+      }
     }
   } finally {
     raw.close()
+  }
+}
+
+/** Kameraname, wenn flashraw die Datei als Sensor-RAW öffnen kann. */
+export async function readSensorCamera(filePath: string, file?: Buffer): Promise<string | null> {
+  try {
+    const { FlashRaw } = await loadFlashRaw()
+    const raw = await FlashRaw.open(file ?? (await readFile(filePath)), { init: { threads: false } })
+    try {
+      return raw.metadata.camera?.name ?? raw.metadata.camera?.model ?? ''
+    } finally {
+      raw.close()
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Eingebettete JPEG-Vorschau, ohne die Sensordaten zu entwickeln. */
+export async function readEmbeddedPreview(filePath: string, file?: Buffer): Promise<Buffer | null> {
+  try {
+    const { FlashRaw } = await loadFlashRaw()
+    const raw = await FlashRaw.open(file ?? (await readFile(filePath)), { init: { threads: false } })
+    try {
+      const preview = await raw.preview()
+      if (!preview || preview.mimeType !== 'image/jpeg' || preview.data.byteLength < 1000) return null
+      return Buffer.from(preview.data)
+    } finally {
+      raw.close()
+    }
+  } catch {
+    return null
   }
 }
 

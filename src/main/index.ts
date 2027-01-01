@@ -302,7 +302,8 @@ function registerIpc(): void {
     ]
     for (const file of candidates) {
       try {
-        return await readFile(file, 'utf8')
+        const models = await readFile(file, 'utf8')
+        return `${models}\n\n## Objektivkorrektur\n\nDie Objektivprofile stammen aus der lensfun-Datenbank (CC BY-SA 3.0). Die Korrektur von Verzeichnung, Vignette und Farbsäumen rechnet Lichtkammer selbst, ohne die LGPL-Bibliothek zu linken.\n\nDaten: https://github.com/lensfun/lensfun\nLizenztext: CC-BY-SA-3.0-lensfun.txt\nRAW-Entwicklung: flashraw (MIT oder Apache-2.0), Kamera-Weißabgleich und Lichter-Wiederherstellung.`
       } catch {
         /* nächster Pfad */
       }
