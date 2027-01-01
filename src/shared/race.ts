@@ -14,7 +14,7 @@ export interface RaceScoreInput {
 }
 
 const BURST_GAP_MS = 2500
-const HASH_LIMIT = 18
+const HASH_LIMIT = 10
 
 export function hammingHex(a: string, b: string): number {
   let distance = 0

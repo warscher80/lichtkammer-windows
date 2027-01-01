@@ -476,7 +476,6 @@ export class Session {
         if (!photo) continue
         photo.burstId = burst.length > 1 ? burst[0] : undefined
         photo.favorite = id === pick.favoriteId
-        if (photo.pin) continue
         photo.pin = id === pick.favoriteId ? 'kept' : pick.rejectIds.includes(id) ? 'blurry' : 'kept'
       }
     }
