@@ -101,6 +101,21 @@ export async function decodeSensorRaw(filePath: string, maxEdge: number, file?: 
   }
 }
 
+/** Kameraname, wenn flashraw die Datei als Sensor-RAW öffnen kann. */
+export async function readSensorCamera(filePath: string, file?: Buffer): Promise<string | null> {
+  try {
+    const { FlashRaw } = await loadFlashRaw()
+    const raw = await FlashRaw.open(file ?? (await readFile(filePath)), { init: { threads: false } })
+    try {
+      return raw.metadata.camera?.name ?? raw.metadata.camera?.model ?? ''
+    } finally {
+      raw.close()
+    }
+  } catch {
+    return null
+  }
+}
+
 /** Eingebettete JPEG-Vorschau, ohne die Sensordaten zu entwickeln. */
 export async function readEmbeddedPreview(filePath: string, file?: Buffer): Promise<Buffer | null> {
   try {

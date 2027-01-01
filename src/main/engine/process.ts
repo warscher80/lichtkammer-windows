@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import sharp from 'sharp'
 import { suggestEdits, varianceToScore, type ImageStats } from './auto'
 import { hashToHex, perceptualHashFromGray } from './hash'
-import { decodeSensorRaw, isSensorRaw, readEmbeddedPreview } from './rawDecode'
+import { decodeSensorRaw, isSensorRaw, readEmbeddedPreview, readSensorCamera } from './rawDecode'
 import { applyLensCorrection, type LensShot } from './lens'
 import { extractLargestJpeg } from './rawExtract'
 import { buildChannelLut } from '../../shared/color'
@@ -240,7 +240,12 @@ async function openForAnalysis(filePath: string, file: Buffer): Promise<Decoded>
     if (preview) {
       try {
         const decoded = await decode(preview, ANALYSIS_EDGE)
-        return { ...decoded, developedFrom: 'sensor' }
+        const camera = await readSensorCamera(filePath, file)
+        return {
+          ...decoded,
+          developedFrom: camera === null ? 'embedded-preview' : 'sensor',
+          camera: camera ?? undefined
+        }
       } catch {
         /* Sensorweg unten */
       }
