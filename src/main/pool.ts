@@ -33,6 +33,7 @@ interface DecodePayload {
   type: 'decode'
   filePath: string
   maxEdge: number
+  edits?: EditParams
 }
 
 type Payload = AnalyzePayload | RenderPayload | LooksPayload | DecodePayload
@@ -201,9 +202,9 @@ export class ImagePool {
   }
 
   /** Foto in Bildschirmgröße roh dekodieren (für die Grafikkarten-Vorschau). */
-  async decode(filePath: string, maxEdge: number, queue: EnqueueOptions = {}): Promise<RawPreview> {
-    if (!this.enabled || this.slots.length === 0) return toRawPreview(await decodeRaw(filePath, maxEdge))
-    const response = await withTimeout(this.enqueue({ type: 'decode', filePath, maxEdge }, queue), 120_000)
+  async decode(filePath: string, maxEdge: number, queue: EnqueueOptions = {}, edits?: EditParams): Promise<RawPreview> {
+    if (!this.enabled || this.slots.length === 0) return toRawPreview(await decodeRaw(filePath, maxEdge, edits))
+    const response = await withTimeout(this.enqueue({ type: 'decode', filePath, maxEdge, edits }, queue), 120_000)
     if (!response.ok || response.type !== 'decode') {
       throw new Error(!response.ok ? response.error : 'Unerwartete Antwort')
     }

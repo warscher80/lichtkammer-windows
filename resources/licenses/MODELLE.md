@@ -1,5 +1,15 @@
 # Modelle
 
+## RAW und Objektive
+
+- RAW-Entwicklung: flashraw, Lizenz MIT oder Apache-2.0. Kamera-Weißabgleich, Demosaik, Lichter-Wiederherstellung.
+- Objektivprofile: lensfun-Datenbank, Creative Commons Attribution-ShareAlike 3.0. Quelle: https://github.com/lensfun/lensfun
+- Lizenztext der Datenbank: `CC-BY-SA-3.0-lensfun.txt`
+- Die Korrektur selbst ist eigener Code. Die LGPL-Bibliothek lensfun wird nicht mitgeliefert und nicht gelinkt.
+- Test-RAW-Dateien: CC0 von raw.pixls.us, gespiegelt unter https://github.com/tellodaniel/revelraw-sample-raw-files. Sie liegen nicht im Installer.
+
+
+
 ## Windows: Entrauschen
 
 - Datei: `nafnet-sidd-w32-fp16.onnx`

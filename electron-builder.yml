@@ -25,6 +25,10 @@ extraResources:
     to: licenses
     filter:
       - '**/*'
+  - from: resources/lensfun
+    to: lensfun
+    filter:
+      - '**/*'
 
 asarUnpack:
   - '**/*.node'

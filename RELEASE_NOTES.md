@@ -1,6 +1,7 @@
-# Lichtkammer für Windows 1.4.0
+# Lichtkammer für Windows 1.5.0
 
-- **Entrauschen**: ein Tipp entfernt Korn und ISO-Rauschen. Das Modell läuft auf diesem PC, wird einmal geladen und geprüft, danach offline. Stärke 0–100. Die Vorschau rechnet einen verkleinerten Ausschnitt, das Sichern die volle Auflösung in Kacheln.
-- **Schärfen**: Stärke, Radius, Detail und Maskierung. Glatte Flächen wie Himmel und Schnee bleiben sauber.
-- Arbeitet mit Masken, Looks, Automatisch perfekt, Kopieren, Rückgängig und „Alle sichern“.
+- **RAW**: CR2, CR3, NEF, ARW, RAF, ORF, RW2 und DNG werden aus den Sensordaten entwickelt. Kamera-Weißabgleich, Lichter-Wiederherstellung und ein gutes Demosaik. Die Originale bleiben unverändert.
+- Die Bibliothek nutzt die eingebettete Vorschau, damit viele RAW-Dateien schnell bleiben. Bearbeiten und Sichern entwickeln das RAW.
+- **Objektivkorrektur**: Verzeichnung, Vignette und Farbsäume aus den Objektivdaten. Schalter an/aus, dazu Regler. Profile aus der lensfun-Datenbank (CC BY-SA 3.0).
+- Masken, Entrauschen, Looks, Automatisch perfekt und „Alle sichern“ gelten weiter.
 - Nichts wird veröffentlicht, bis ein Tag oder ein manueller Start das ausdrücklich freigibt.

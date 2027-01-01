@@ -39,6 +39,7 @@ interface DecodeMessage {
   type: 'decode'
   filePath: string
   maxEdge: number
+  edits?: import('../shared/types').EditParams
 }
 
 type WorkerMessage = AnalyzeMessage | RenderMessage | LooksMessage | DecodeMessage
@@ -55,7 +56,7 @@ async function handle(message: WorkerMessage): Promise<void> {
       return
     }
     if (message.type === 'decode') {
-      const decoded = await decodeRaw(message.filePath, message.maxEdge)
+      const decoded = await decodeRaw(message.filePath, message.maxEdge, message.edits)
       // Kopie, damit der Zwischenspeicher des Workers heil bleibt; die Kopie wandert ohne weiteres Kopieren zurück.
       const data = new Uint8Array(decoded.data.length)
       data.set(decoded.data)

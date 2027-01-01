@@ -39,6 +39,12 @@ const COLOR: Field[] = [
   { key: 'saturation', label: 'Sättigung', min: -100, max: 100, step: 1 }
 ]
 
+const LENS: Field[] = [
+  { key: 'lensDistortion', label: 'Verzeichnung', min: -100, max: 100, step: 1 },
+  { key: 'lensVignette', label: 'Vignette', min: -100, max: 100, step: 1 },
+  { key: 'lensCa', label: 'Farbsäume', min: 0, max: 100, step: 1 }
+]
+
 const DETAIL: Field[] = [
   { key: 'clarity', label: 'Klarheit', min: -100, max: 100, step: 1 },
   { key: 'sharpen', label: 'Schärfen', min: 0, max: 100, step: 1 },
@@ -755,6 +761,17 @@ export function DevelopView(props: DevelopViewProps) {
                       setBand(index, value, dragging)
                     }}
                   />
+                ))}
+              </Section>
+              <Section title="Objektiv">
+                <button
+                  className={cn('mb-2 w-full rounded-lg px-3 py-2 text-left text-[13px]', current.edits.lensCorrection ? 'bg-brass text-canvas' : 'bg-white/8 text-ink')}
+                  onClick={() => update({ lensCorrection: !current.edits.lensCorrection })}
+                >
+                  Objektivkorrektur {current.edits.lensCorrection ? 'an' : 'aus'}
+                </button>
+                {LENS.map((field) => (
+                  <FieldRow key={field.key} field={field} photo={current} onScrub={setScrubbing} onChange={setField} />
                 ))}
               </Section>
               <Section title="Details">

@@ -47,6 +47,14 @@ export interface EditParams {
   /** KI-Entrauschen, 0–100. */
   denoise: number
   noise: number
+  /** Objektivkorrektur an. */
+  lensCorrection: boolean
+  /** Zusätzliche Verzeichnung, -100…100. 0 lässt das Profil. */
+  lensDistortion: number
+  /** Zusätzliche Vignette, -100…100. */
+  lensVignette: number
+  /** Stärke der Farbsaum-Korrektur, 0–100. */
+  lensCa: number
   /** Pro Farbbereich (Rot, Orange, Gelb, Grün, Aquamarin, Blau, Lila, Magenta), je -100…100. */
   hslHue: number[]
   hslSat: number[]
@@ -83,6 +91,9 @@ export type ScalarKey =
   | 'sharpenMask'
   | 'denoise'
   | 'noise'
+  | 'lensDistortion'
+  | 'lensVignette'
+  | 'lensCa'
 
 export const SCALAR_KEYS: ScalarKey[] = [
   'exposure',
@@ -101,7 +112,10 @@ export const SCALAR_KEYS: ScalarKey[] = [
   'sharpenDetail',
   'sharpenMask',
   'denoise',
-  'noise'
+  'noise',
+  'lensDistortion',
+  'lensVignette',
+  'lensCa'
 ]
 
 export const BAND_COUNT = 8
@@ -256,6 +270,10 @@ export const NEUTRAL_EDITS: EditParams = {
   sharpenMask: 35,
   denoise: 0,
   noise: 0,
+  lensCorrection: true,
+  lensDistortion: 0,
+  lensVignette: 0,
+  lensCa: 100,
   hslHue: zeroBands(),
   hslSat: zeroBands(),
   hslLum: zeroBands(),
@@ -303,14 +321,15 @@ export function sanitizeEdits(input: unknown): EditParams {
   next.exposure = Math.round(clampNumber(source.exposure, -3, 3, 0) * 20) / 20
   for (const key of SCALAR_KEYS) {
     if (key === 'exposure') continue
-    const min = key === 'sharpen' || key === 'noise' || key === 'sharpenRadius' || key === 'sharpenDetail' || key === 'sharpenMask' || key === 'denoise' ? 0 : -100
-    const fallback = key === 'sharpenRadius' ? 40 : key === 'sharpenDetail' ? 50 : key === 'sharpenMask' ? 35 : 0
+    const min = key === 'sharpen' || key === 'noise' || key === 'sharpenRadius' || key === 'sharpenDetail' || key === 'sharpenMask' || key === 'denoise' || key === 'lensCa' ? 0 : -100
+    const fallback = key === 'sharpenRadius' ? 40 : key === 'sharpenDetail' ? 50 : key === 'sharpenMask' ? 35 : key === 'lensCa' ? 100 : 0
     next[key] = Math.round(clampNumber(source[key], min, 100, fallback))
   }
   next.hslHue = bands(source.hslHue)
   next.hslSat = bands(source.hslSat)
   next.hslLum = bands(source.hslLum)
   next.skyEnhance = source.skyEnhance === true
+  next.lensCorrection = source.lensCorrection !== false
   next.preset = typeof source.preset === 'string' && source.preset.length < 40 ? source.preset : null
   next.presetStrength = Math.round(clampNumber(source.presetStrength, 0, 100, 100))
   const quarter = Math.round(clampNumber(source.rotate, -100000, 100000, 0) / 90)
@@ -338,6 +357,7 @@ export function editKey(edits: EditParams): string {
     edits.hslSat,
     edits.hslLum,
     edits.skyEnhance ? 1 : 0,
+    edits.lensCorrection ? 1 : 0,
     edits.preset ?? '',
     edits.preset ? edits.presetStrength : 100,
     edits.rotate,
