@@ -39,6 +39,11 @@ export interface LichtkammerApi {
   addToAlbum: (albumId: string, ids: string[]) => Promise<Catalog>
   saveSmartAlbum: (name: string, filter: unknown) => Promise<Catalog>
   setXmpSidecars: (enabled: boolean) => Promise<Catalog>
+  searchPhotos: (query: string) => Promise<string[] | null>
+  searchPeople: () => Promise<{ id: number; name: string; photoIds: string[] }[]>
+  namePerson: (cluster: number, name: string) => Promise<Catalog>
+  importStartList: () => Promise<Catalog>
+  indexLibrary: () => Promise<void>
   applyLook: (ids: string[], preset: string) => Promise<Catalog>
   removeFromLibrary: (ids: string[]) => Promise<Catalog>
   preview: (

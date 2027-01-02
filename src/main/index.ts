@@ -162,6 +162,9 @@ app.whenReady().then(async () => {
   electronApp.setAppUserModelId('studio.lichtkammer.app')
   app.setName('Lichtkammer')
   await session.init()
+  if (!process.argv.some((arg) => arg.startsWith('--smoke-test=') || arg.startsWith('--perf-test=') || arg.startsWith('--gpu-test=') || arg.startsWith('--update-test='))) {
+    void session.indexLibrary()
+  }
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
@@ -293,6 +296,13 @@ function registerIpc(): void {
     typeof name === 'string' && isRecord(filter) ? session.saveSmartAlbum(name, filter as never) : session.getCatalog()
   )
   ipcMain.handle('library:xmp', (_event, enabled: unknown) => session.setXmpSidecars(enabled === true))
+  ipcMain.handle('search:query', (_event, query: unknown) => (typeof query === 'string' ? session.searchPhotos(query) : null))
+  ipcMain.handle('search:people', () => session.people())
+  ipcMain.handle('search:name', (_event, cluster: unknown, name: unknown) =>
+    typeof cluster === 'number' && typeof name === 'string' ? session.namePerson(cluster, name) : session.getCatalog()
+  )
+  ipcMain.handle('search:startList', () => session.importStartList())
+  ipcMain.handle('search:index', () => session.indexLibrary())
   ipcMain.handle('library:look', (_event, ids: unknown, preset: unknown) =>
     typeof preset === 'string' ? session.applyLook(stringList(ids), preset) : session.getCatalog()
   )

@@ -24,6 +24,8 @@ export interface LibraryFilter {
   fileType: string
   keyword: string
   albumId: string
+  /** Treffer der KI-Suche. Gesetzt, sobald die Bibliothek indexiert ist. */
+  searchIds?: string[]
 }
 
 export const EMPTY_FILTER: LibraryFilter = {
@@ -81,7 +83,9 @@ export function matchesFilter(photo: PhotoRecord, filter: LibraryFilter, albumPh
     if (stamp < start.getTime()) return false
   }
   if (filter.date === 'week' && stamp < now - 7 * 24 * 60 * 60 * 1000) return false
-  if (filter.text) {
+  if (filter.searchIds) {
+    if (!filter.searchIds.includes(photo.id)) return false
+  } else if (filter.text) {
     const hay = `${photo.fileName} ${photo.camera ?? ''} ${photo.lens ?? ''} ${(photo.keywords ?? []).join(' ')}`.toLowerCase()
     if (!hay.includes(filter.text.toLowerCase())) return false
   }

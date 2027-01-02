@@ -189,7 +189,7 @@ export interface Catalog {
 
 export interface JobProgress {
   active: boolean
-  phase: 'import' | 'export' | 'copy' | 'mask' | 'race' | 'idle'
+  phase: 'import' | 'export' | 'copy' | 'mask' | 'race' | 'search' | 'idle'
   current: number
   total: number
   label: string

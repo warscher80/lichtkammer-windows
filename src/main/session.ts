@@ -37,6 +37,9 @@ import { scoreThumb } from './engine/raceScore'
 import { CatalogDb, type LibraryState } from './catalogDb'
 import { EMPTY_FILTER, type ColorLabel, type LibraryFilter } from '../shared/library'
 import { writeSidecar } from './engine/xmp'
+import { SearchStore } from './searchStore'
+import { assignClusters, embedText, indexPhoto, prepareSearch, rankPhotos } from './engine/vision'
+import { cosine, parseStartList, type PersonCluster } from '../shared/search'
 import { watch, type FSWatcher } from 'node:fs'
 
 /** Erhöhen, wenn sich die Analyse ändert: alte Zwischenspeicher-Einträge werden dann ignoriert. */
@@ -61,6 +64,8 @@ export class Session {
   private library: LibraryState = { albums: [], smartAlbums: [], folders: [], xmpSidecars: false }
   private watchers: FSWatcher[] = []
   private watchTimer: NodeJS.Timeout | null = null
+  private readonly search: SearchStore
+  private faceVectors: { photoId: string; face: number; vector: number[] }[] = []
 
   constructor(
     readonly pool: ImagePool,
@@ -72,11 +77,13 @@ export class Session {
     this.dbPath = join(root, 'catalog.sqlite')
     this.thumbDir = join(root, 'cache', 'thumbs')
     this.analysisDir = join(root, 'cache', 'analysis')
+    this.search = new SearchStore(join(root, 'cache', 'search-index.json'))
   }
 
   async init(): Promise<void> {
     await mkdir(this.thumbDir, { recursive: true })
     await mkdir(this.analysisDir, { recursive: true })
+    await this.search.load()
     this.db = new CatalogDb(this.dbPath)
     const stored = this.db.load()
     if (stored) {
@@ -282,6 +289,9 @@ export class Session {
     }
 
     void this.backfillMotifs()
+    if (!process.argv.some((arg) => arg.startsWith('--smoke-test=') || arg.startsWith('--perf-test=') || arg.startsWith('--gpu-test=') || arg.startsWith('--update-test='))) {
+      void this.indexLibrary()
+    }
     const parts = [`${stats.added} neue Fotos`]
     if (stats.cached > 0) parts.push(`${stats.cached} aus dem Zwischenspeicher`)
     if (stats.skipped > 0) parts.push(`${stats.skipped} bereits vorhanden`)
@@ -936,6 +946,132 @@ export class Session {
     })
     if (!built) return null
     return { maskId, width: built.width, height: built.height, data: built.data }
+  }
+
+  people(): PersonCluster[] {
+    return this.search.people()
+  }
+
+  async searchPhotos(query: string): Promise<string[] | null> {
+    const text = query.trim()
+    if (!text || this.search.state.photos.length === 0) return null
+    const names = new Map<number, string>()
+    for (const [id, name] of Object.entries(this.search.state.names)) names.set(Number(id), name)
+    for (const photo of this.search.state.photos) {
+      for (const bib of photo.bibs) {
+        const racer = this.search.state.startList[bib]
+        if (racer) names.set(-1, racer)
+      }
+    }
+    const personQuery = /^person (\d+)$/i.exec(text)
+    if (personQuery) {
+      const person = this.search.people().find((item) => item.id === Number(personQuery[1]))
+      return person?.photoIds ?? []
+    }
+    const needle = text.toLowerCase()
+    const racerHits = this.search.state.photos.filter((photo) =>
+      photo.bibs.some((bib) => bib === text || (this.search.state.startList[bib] ?? '').toLowerCase().includes(needle))
+    )
+    if (racerHits.length > 0 && (/^\d{1,4}$/.test(text) || Object.values(this.search.state.startList).some((name) => name.toLowerCase().includes(needle)))) {
+      return racerHits.map((photo) => photo.photoId)
+    }
+    const vector = await embedText(text)
+    const neutral = await embedText('ein Foto')
+    const ranked = rankPhotos(this.search.state.photos, vector, names, text).map((item) => {
+      const photo = this.search.state.photos.find((entry) => entry.photoId === item.photoId)
+      const adjusted = photo ? item.score - cosine(photo.embedding, neutral) : item.score
+      return { photoId: item.photoId, score: item.score >= 1 ? item.score : adjusted }
+    }).sort((a, b) => b.score - a.score)
+    const boosted = ranked.filter((item) => item.score >= 1)
+    if (boosted.length > 0) return boosted.map((item) => item.photoId)
+    const best = ranked[0]?.score ?? 0
+    return ranked.filter((item) => item.score >= best - 0.012).map((item) => item.photoId)
+  }
+
+  async namePerson(cluster: number, name: string): Promise<Catalog> {
+    const trimmed = name.trim().slice(0, 60)
+    if (trimmed) this.search.state.names[String(cluster)] = trimmed
+    else delete this.search.state.names[String(cluster)]
+    const person = this.search.people().find((item) => item.id === cluster)
+    if (person && trimmed) {
+      const existing = this.library.albums.find((album) => album.name === trimmed)
+      if (existing) existing.photoIds = [...new Set([...existing.photoIds, ...person.photoIds])]
+      else this.library.albums.push({ id: randomUUID(), name: trimmed, photoIds: person.photoIds })
+    }
+    await this.search.save()
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  async importStartList(): Promise<Catalog> {
+    const window = this.getWindow()
+    if (!window) return this.getCatalog()
+    const result = await dialog.showOpenDialog(window, {
+      title: 'Startliste laden',
+      properties: ['openFile'],
+      filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+    })
+    const file = result.filePaths[0]
+    if (!file) return this.getCatalog()
+    const names = parseStartList(await readFile(file, 'utf8'))
+    this.search.state.startList = Object.fromEntries(names)
+    for (const photo of this.search.state.photos) {
+      for (const bib of photo.bibs) {
+        const racer = names.get(bib)
+        if (!racer) continue
+        const record = this.catalog.photos.find((item) => item.id === photo.photoId)
+        if (record) record.keywords = [...new Set([...(record.keywords ?? []), bib, racer])]
+      }
+    }
+    await this.search.save()
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    return this.getCatalog()
+  }
+
+  async indexLibrary(): Promise<void> {
+    if (this.busy || this.importing) return
+    const pending = this.catalog.photos.filter((photo) => !this.search.indexedIds().has(photo.id))
+    if (pending.length === 0) return
+    this.busy = true
+    this.cancelRequested = false
+    try {
+      this.progress({ active: true, phase: 'search', current: 0, total: pending.length, label: 'Fotos werden verstanden' })
+      await prepareSearch((label) => this.progress({ active: true, phase: 'search', current: 0, total: pending.length, label }))
+      for (let i = 0; i < pending.length; i += 1) {
+        if (this.cancelRequested) break
+        const photo = pending[i]
+        const thumb = join(this.thumbDir, `${photo.id}.jpg`)
+        const source = existsSync(thumb) ? thumb : photo.sourcePath
+        try {
+          const result = await indexPhoto(photo.id, source)
+          this.search.state.photos = this.search.state.photos.filter((item) => item.photoId !== photo.id)
+          this.search.state.photos.push(result.index)
+          result.faceVectors.forEach((vector, face) => this.faceVectors.push({ photoId: photo.id, face, vector }))
+        } catch {
+          /* einzelnes Foto überspringen */
+        }
+        this.progress({
+          active: true,
+          phase: 'search',
+          current: i + 1,
+          total: pending.length,
+          label: `Foto ${i + 1} von ${pending.length} verstanden`
+        })
+      }
+      if (this.faceVectors.length > 0) {
+        const offset = this.search.state.photos.reduce((max, photo) => Math.max(max, ...photo.faces.map((face) => face.cluster), 0), 0)
+        assignClusters(this.search.state.photos, this.faceVectors, offset)
+        this.faceVectors = []
+      }
+      await this.search.save()
+    } catch (error) {
+      this.notice('error', error instanceof Error ? error.message : 'Die Fotosuche konnte nicht vorbereitet werden.')
+    } finally {
+      this.busy = false
+      this.progress(IDLE)
+    }
   }
 
   cancel(): void {
