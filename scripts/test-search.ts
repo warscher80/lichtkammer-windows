@@ -3,7 +3,7 @@ import { bibNumbers, clusterFaces, cosine, parseStartList, racerFolder } from '.
 import { loadVocab, tokenize } from '../src/main/engine/wordpiece'
 import { EMPTY_FILTER, filterPhotos } from '../src/shared/library'
 import { NEUTRAL_EDITS, type PhotoRecord } from '../src/shared/types'
-import { embedText, indexPhoto, rankPhotos } from '../src/main/engine/vision'
+import { detectFaces, embedText, indexPhoto, rankPhotos } from '../src/main/engine/vision'
 
 assert.deepEqual(bibNumbers('Start 23 und 7'), ['23', '7'])
 const list = parseStartList('Startnummer;Name\n23;Anna Berg\n7,Jonas')
@@ -63,6 +63,8 @@ async function modelCheck(): Promise<void> {
   assert.equal(ranked[0].photoId, 'erdbeeren')
   const tower = rankPhotos(indexes, await embedText('Leuchtturm'), new Map(), 'Leuchtturm')
   assert.equal(tower[0].photoId, 'leuchtturm')
+  const strawberryFaces = await detectFaces('beispiele/11-erdbeeren.png')
+  assert.equal(strawberryFaces.length, 0)
   console.log('KI-Suche ok', ranked[0].score.toFixed(3), tower[0].score.toFixed(3))
 }
 

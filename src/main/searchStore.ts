@@ -4,10 +4,13 @@ import { dirname } from 'node:path'
 import type { PersonCluster, PhotoIndex } from '../shared/search'
 
 export interface SearchState {
+  version?: number
   photos: PhotoIndex[]
   names: Record<string, string>
   startList: Record<string, string>
 }
+
+const SEARCH_VERSION = 2
 
 export class SearchStore {
   state: SearchState = { photos: [], names: {}, startList: {} }
@@ -21,6 +24,9 @@ export class SearchStore {
       this.state.photos ??= []
       this.state.names ??= {}
       this.state.startList ??= {}
+      if (this.state.version !== SEARCH_VERSION) {
+        this.state = { version: SEARCH_VERSION, photos: [], names: this.state.names, startList: this.state.startList }
+      }
     } catch {
       this.state = { photos: [], names: {}, startList: {} }
     }
@@ -28,6 +34,7 @@ export class SearchStore {
 
   async save(): Promise<void> {
     await mkdir(dirname(this.file), { recursive: true })
+    this.state.version = SEARCH_VERSION
     await writeFile(this.file, JSON.stringify(this.state))
   }
 

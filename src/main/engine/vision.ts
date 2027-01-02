@@ -119,7 +119,7 @@ export async function detectFaces(path: string): Promise<Box[]> {
   const count = scores.length / 2
   for (let i = 0; i < count; i += 1) {
     const score = scores[i * 2 + 1]
-    if (score < 0.7) continue
+    if (score < 0.85) continue
     const x1 = Math.max(0, Math.min(1, boxes[i * 4]))
     const y1 = Math.max(0, Math.min(1, boxes[i * 4 + 1]))
     const x2 = Math.max(0, Math.min(1, boxes[i * 4 + 2]))
