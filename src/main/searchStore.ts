@@ -25,7 +25,7 @@ export class SearchStore {
       this.state.names ??= {}
       this.state.startList ??= {}
       if (this.state.version !== SEARCH_VERSION) {
-        this.state = { version: SEARCH_VERSION, photos: [], names: this.state.names, startList: this.state.startList }
+        this.state = { version: SEARCH_VERSION, photos: [], names: {}, startList: this.state.startList }
       }
     } catch {
       this.state = { photos: [], names: {}, startList: {} }

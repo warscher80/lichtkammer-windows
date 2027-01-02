@@ -162,6 +162,9 @@ app.whenReady().then(async () => {
   electronApp.setAppUserModelId('studio.lichtkammer.app')
   app.setName('Lichtkammer')
   await session.init()
+  if (!process.argv.some((arg) => arg.startsWith('--smoke-test=') || arg.startsWith('--perf-test=') || arg.startsWith('--gpu-test=') || arg.startsWith('--update-test='))) {
+    void session.indexLibrary()
+  }
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
