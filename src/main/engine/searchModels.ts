@@ -14,14 +14,14 @@ export interface SearchModel {
 export const SEARCH_MODELS: SearchModel[] = [
   {
     file: 'clip-vision.onnx',
-    url: 'https://huggingface.co/ajaleksa/clip-onnx-models/resolve/main/vision/model.onnx',
-    sha256: 'c1bc4e3a157d5ceca3a63b0a2a6d62494fa69727f1f874253f6a59efc3ac7044',
+    url: 'https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model_int8.onnx',
+    sha256: '0ab0c1b3ace708e539633af1744d5a95247fe4e14d3e08ff197ef82a6cb9bd93',
     label: 'Bildsuche'
   },
   {
     file: 'clip-text.onnx',
-    url: 'https://huggingface.co/taitolabs/usva-clip-text/resolve/main/textual.onnx',
-    sha256: '5713755215ce0fc89fac58c0ca1c2895886b2341f29d9d4bc721ff5783a171ff',
+    url: 'https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/main/onnx/model_quint8_avx2.onnx',
+    sha256: 'fbc8fbeaa5237d96bd1bf430057c70d34de8334a463e933a5faa305f6caeed9c',
     label: 'Wortsuche'
   },
   {

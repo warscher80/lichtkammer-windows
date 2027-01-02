@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
@@ -16,6 +17,7 @@ let detSession: Session | null = null
 let recSession: Session | null = null
 let vocab: Map<string, number> | null = null
 let keys: string[] | null = null
+let projection: Float32Array | null = null
 
 async function ort(): Promise<typeof Ort> {
   if (!ortModule) ortModule = await import('onnxruntime-node')
@@ -39,6 +41,21 @@ export async function prepareSearch(onProgress?: (label: string) => void): Promi
   if (!recSession) recSession = await runtime.InferenceSession.create(join(dir, 'ocr-rec.onnx'))
   if (!vocab) vocab = loadVocab(await readFile(join(dir, 'clip-vocab.txt'), 'utf8'))
   if (!keys) keys = (await readFile(join(dir, 'ocr-keys.txt'), 'utf8')).split(/\r?\n/).filter((line) => line.length > 0)
+  if (!projection) {
+    const bytes = await readFile(projectionPath())
+    projection = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4)
+  }
+}
+
+function projectionPath(): string {
+  const candidates = [
+    join(process.cwd(), 'resources', 'clip-proj.bin'),
+    join(process.resourcesPath ?? '', 'clip-proj.bin')
+  ]
+  for (const file of candidates) {
+    if (file && existsSync(file)) return file
+  }
+  return candidates[0]
 }
 
 async function rgb(path: string, width: number, height: number): Promise<Buffer> {
@@ -73,7 +90,20 @@ export async function embedText(query: string): Promise<number[]> {
     input_ids: new runtime.Tensor('int64', inputIds, [1, ids.length]),
     attention_mask: new runtime.Tensor('int64', mask, [1, ids.length])
   })
-  return normalize(output.sentence_embedding.data as Float32Array)
+  const hidden = output.last_hidden_state.data as Float32Array
+  const width = 768
+  const pooled = new Float32Array(width)
+  for (let token = 0; token < ids.length; token += 1) {
+    for (let dim = 0; dim < width; dim += 1) pooled[dim] += hidden[token * width + dim]
+  }
+  for (let dim = 0; dim < width; dim += 1) pooled[dim] /= ids.length
+  const projected = new Float32Array(512)
+  for (let out = 0; out < 512; out += 1) {
+    let sum = 0
+    for (let dim = 0; dim < width; dim += 1) sum += pooled[dim] * projection![dim * 512 + out]
+    projected[out] = sum
+  }
+  return normalize(projected)
 }
 
 interface Box {

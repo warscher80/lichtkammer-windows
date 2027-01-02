@@ -25,6 +25,8 @@ extraResources:
     to: licenses
     filter:
       - '**/*'
+  - from: resources/clip-proj.bin
+    to: clip-proj.bin
   - from: resources/lensfun
     to: lensfun
     filter:

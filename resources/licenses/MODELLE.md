@@ -4,9 +4,10 @@
 
 Alle Modelle der Suche laufen auf dem PC. Fotos und Suchanfragen werden nicht hochgeladen. Beim ersten Durchlauf lädt Lichtkammer die Dateien einmal, prüft sie per SHA-256 und speichert sie lokal.
 
-- Bildsuche: CLIP ViT-B/32, ONNX von ajaleksa/clip-onnx-models, Lizenz MIT (OpenAI CLIP). SHA-256 `c1bc4e3a157d5ceca3a63b0a2a6d62494fa69727f1f874253f6a59efc3ac7044`
-- Wortsuche: sentence-transformers/clip-ViT-B-32-multilingual-v1, ONNX von taitolabs/usva-clip-text, Lizenz Apache-2.0. SHA-256 `5713755215ce0fc89fac58c0ca1c2895886b2341f29d9d4bc721ff5783a171ff`
-- Wortliste: `vocab.txt` derselben Apache-2.0-Ausgabe. SHA-256 `fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c`
+- Bildsuche: CLIP ViT-B/32, int8, 85 MB, Xenova/clip-vit-base-patch32, Lizenz MIT (OpenAI CLIP). SHA-256 `0ab0c1b3ace708e539633af1744d5a95247fe4e14d3e08ff197ef82a6cb9bd93`
+- Wortsuche: sentence-transformers/clip-ViT-B-32-multilingual-v1, int8, 130 MB, Lizenz Apache-2.0. SHA-256 `fbc8fbeaa5237d96bd1bf430057c70d34de8334a463e933a5faa305f6caeed9c`
+- Projektion 768 auf 512: `clip-proj.bin`, 1,5 MB, aus demselben Apache-2.0-Modell, liegt in der App.
+- Wortliste: `vocab.txt` von taitolabs/usva-clip-text, Apache-2.0, 1 MB. SHA-256 `fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c`
 - Gesichter: UltraFace RFB-320, MIT, Linzaer / ONNX Model Zoo. SHA-256 `34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017`
 - Text im Bild: PP-OCRv4 Erkennung und Lesen, Apache-2.0, PaddleOCR über RapidOCR. SHA-256 `d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9` und `48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b`
 - Schriftzeichen: `ppocr_keys_v1.txt`, Apache-2.0. SHA-256 `28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7`

@@ -39,7 +39,7 @@ import { EMPTY_FILTER, type ColorLabel, type LibraryFilter } from '../shared/lib
 import { writeSidecar } from './engine/xmp'
 import { SearchStore } from './searchStore'
 import { assignClusters, embedText, indexPhoto, prepareSearch, rankPhotos } from './engine/vision'
-import { parseStartList, type PersonCluster } from '../shared/search'
+import { cosine, parseStartList, type PersonCluster } from '../shared/search'
 import { watch, type FSWatcher } from 'node:fs'
 
 /** Erhöhen, wenn sich die Analyse ändert: alte Zwischenspeicher-Einträge werden dann ignoriert. */
@@ -976,12 +976,16 @@ export class Session {
       return racerHits.map((photo) => photo.photoId)
     }
     const vector = await embedText(text)
-    const ranked = rankPhotos(this.search.state.photos, vector, names, text)
+    const neutral = await embedText('ein Foto')
+    const ranked = rankPhotos(this.search.state.photos, vector, names, text).map((item) => {
+      const photo = this.search.state.photos.find((entry) => entry.photoId === item.photoId)
+      const adjusted = photo ? item.score - cosine(photo.embedding, neutral) : item.score
+      return { photoId: item.photoId, score: item.score >= 1 ? item.score : adjusted }
+    }).sort((a, b) => b.score - a.score)
     const boosted = ranked.filter((item) => item.score >= 1)
     if (boosted.length > 0) return boosted.map((item) => item.photoId)
     const best = ranked[0]?.score ?? 0
-    const floor = Math.max(0.22, best - 0.035)
-    return ranked.filter((item) => item.score >= floor).map((item) => item.photoId)
+    return ranked.filter((item) => item.score >= best - 0.012).map((item) => item.photoId)
   }
 
   async namePerson(cluster: number, name: string): Promise<Catalog> {
