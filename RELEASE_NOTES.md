@@ -1,9 +1,10 @@
-# Lichtkammer 1.8.0
+# Lichtkammer 1.9.0
 
-Die Bibliothek findet Fotos nach dem, was darauf zu sehen ist. Alles bleibt auf dem PC.
+Lichtkammer lernt deinen Stil aus deinen eigenen Bearbeitungen. Alles bleibt auf dem PC.
 
-- Suche in der Bibliothek: Inhalt auf Deutsch („Hund“, „Berge“, „Sonnenuntergang“), Personen und Text im Bild.
-- Gesichter werden erkannt und zu Personen zusammengefasst. Einmal benennen, danach Album und Suche über den Namen.
-- Startnummern und anderer Text werden gelesen. Eine Startliste als CSV ist optional.
-- Die Suche läuft im Hintergrund und zeigt den Fortschritt. Vorhandene Filter für Sterne, Farbe und Kamera bleiben.
-- Die Modelle werden einmal geladen. Danach funktioniert die Suche ohne Netz.
+- Nach etwa 20 bearbeiteten Fotos ist „Mein Stil“ bereit.
+- Ein Tipp wendet deinen üblichen Look je nach Motiv an: Porträt, Landschaft, Nacht oder Alltag.
+- „Automatisch perfekt“ nimmt deinen Stil, sobald genug Beispiele da sind.
+- „Warum?“ sagt in einem Satz, warum das Foto so bearbeitet wird.
+- „Stil zurücksetzen“ löscht das Gelernte.
+- Der Fortschritt steht in der Bibliothek: „Stil lernt: 12/20“.

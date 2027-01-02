@@ -24,7 +24,8 @@ Windows 10 und 11, 64 Bit. Keine weiteren Programme nötig.
 7. **RAW**: Kamera-RAW wird entwickelt. **Objektivkorrektur** richtet Verzeichnung, Vignette und Farbsäume.
 8. **Beste auswählen**: Serien prüfen, Favorit behalten. **Schnee weiß** macht Schnee hell und neutral.
 9. **Bibliothek**: Sterne mit 0–5, Farben mit 6–9 und L, P behalten, X aussortieren. Filter und Alben links, Tastenhilfe in der Seitenleiste.
-10. **KI-Suche**: Die Bibliothek versteht Fotos auf diesem PC. Suche nach Inhalt („Hund“, „Berge“), nach einer benannten Person oder nach Text im Bild, auch Startnummern. Eine Startliste als CSV ist optional.
+10. **Mein Stil**: Nach etwa 20 eigenen Bearbeitungen merkt sich Lichtkammer deinen Look. Ein Tipp auf „Mein Stil“ wendet ihn an. „Warum?“ erklärt die Wahl, „Stil zurücksetzen“ fängt neu an.
+11. **KI-Suche**: Die Bibliothek versteht Fotos auf diesem PC. Suche nach Inhalt („Hund“, „Berge“), nach einer benannten Person oder nach Text im Bild, auch Startnummern. Eine Startliste als CSV ist optional.
 6. **Zuschneiden & Drehen**: Seitenverhältnis, Drehen um 90°, Begradigen.
 7. **Alle sichern** schreibt alle behaltenen Fotos als JPEG in einen Ordner.
 

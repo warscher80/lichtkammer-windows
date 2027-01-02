@@ -231,9 +231,18 @@ export function LibraryView(props: LibraryViewProps) {
               <div className="mt-0.5 text-[13px] text-ink-soft">
                 Ein Klick verbessert Licht und Farbe und wählt zu jedem Foto den passenden Look (Porträt, Landschaft, Nacht …). Danach „Alle sichern“.
               </div>
+              <div className="mt-1 text-[13px] text-brass">
+                {props.catalog.style?.ready ? 'Mein Stil ist bereit.' : `Stil lernt: ${props.catalog.style?.learned ?? 0}/${props.catalog.style?.needed ?? 20}`}
+              </div>
             </div>
             <Button size="lg" onClick={props.onAutoPerfect} disabled={props.busy}>
               <Sparkles className="size-4" /> Automatisch perfekt
+            </Button>
+            <Button size="lg" variant="outline" disabled={props.busy || !props.catalog.style?.ready} onClick={() => void window.api.applyMyStyle().then(props.onCatalog)}>
+              Mein Stil
+            </Button>
+            <Button size="lg" variant="ghost" onClick={() => void window.api.resetStyle().then(props.onCatalog)}>
+              Stil zurücksetzen
             </Button>
             <Button size="lg" variant="outline" onClick={props.onSelectBest} disabled={props.busy}>
               Beste auswählen
