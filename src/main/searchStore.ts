@@ -10,7 +10,7 @@ export interface SearchState {
   startList: Record<string, string>
 }
 
-const SEARCH_VERSION = 2
+const SEARCH_VERSION = 3
 
 export class SearchStore {
   state: SearchState = { photos: [], names: {}, startList: {} }
