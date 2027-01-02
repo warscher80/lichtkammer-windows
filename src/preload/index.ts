@@ -40,6 +40,11 @@ const api = {
   addToAlbum: (albumId: string, ids: string[]): Promise<Catalog> => ipcRenderer.invoke('library:albumAdd', albumId, ids),
   saveSmartAlbum: (name: string, filter: unknown): Promise<Catalog> => ipcRenderer.invoke('library:smart', name, filter),
   setXmpSidecars: (enabled: boolean): Promise<Catalog> => ipcRenderer.invoke('library:xmp', enabled),
+  searchPhotos: (query: string): Promise<string[] | null> => ipcRenderer.invoke('search:query', query),
+  searchPeople: (): Promise<{ id: number; name: string; photoIds: string[] }[]> => ipcRenderer.invoke('search:people'),
+  namePerson: (cluster: number, name: string): Promise<Catalog> => ipcRenderer.invoke('search:name', cluster, name),
+  importStartList: (): Promise<Catalog> => ipcRenderer.invoke('search:startList'),
+  indexLibrary: (): Promise<void> => ipcRenderer.invoke('search:index'),
   applyLook: (ids: string[], preset: string): Promise<Catalog> => ipcRenderer.invoke('library:look', ids, preset),
   removeFromLibrary: (ids: string[]): Promise<Catalog> => ipcRenderer.invoke('photos:remove', ids),
   preview: (

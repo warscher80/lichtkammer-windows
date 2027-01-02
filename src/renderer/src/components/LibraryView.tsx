@@ -37,12 +37,33 @@ export function LibraryView(props: LibraryViewProps) {
   const [picked, setPicked] = useState<string[]>([])
   const [albumName, setAlbumName] = useState('')
   const [keyword, setKeyword] = useState('')
+  const [people, setPeople] = useState<{ id: number; name: string; photoIds: string[] }[]>([])
+  const [personName, setPersonName] = useState('')
+  const [personId, setPersonId] = useState<number | null>(null)
   const albums = props.catalog.albums ?? []
   const smartAlbums = props.catalog.smartAlbums ?? []
   const kept = useMemo(
     () => filterPhotos(props.photos, filter, albums),
     [props.photos, filter, albums]
   )
+
+  useEffect(() => {
+    const query = filter.text.trim()
+    if (!query) {
+      if (filter.searchIds) setFilter((current) => ({ ...current, searchIds: undefined }))
+      return
+    }
+    const timer = window.setTimeout(() => {
+      void window.api.searchPhotos(query).then((ids) => {
+        setFilter((current) => (current.text.trim() === query ? { ...current, searchIds: ids ?? undefined } : current))
+      })
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [filter.text])
+
+  useEffect(() => {
+    void window.api.searchPeople().then(setPeople)
+  }, [props.photos, props.busy])
   const blurry = props.photos.filter((photo) => photo.status === 'blurry').length
   const duplicates = props.photos.filter((photo) => photo.status === 'duplicate').length
   const selected = props.photos.find((photo) => photo.id === props.selectedId) ?? null
@@ -117,6 +138,20 @@ export function LibraryView(props: LibraryViewProps) {
               {album.name}
             </button>
           ))}
+          <h2 className="mt-4 text-[11px] tracking-[0.16em] text-faint uppercase">Personen</h2>
+          {people.length === 0 && <p className="mt-1 text-[12px] text-faint">Noch keine Gesichter. Die Suche läuft im Hintergrund.</p>}
+          {people.map((person) => (
+            <button key={person.id} className="mt-1 block text-left text-[13px] text-ink" onClick={() => { setPersonId(person.id); setFilter({ ...EMPTY_FILTER, searchIds: person.photoIds, text: person.name || `Person ${person.id}` }) }}>
+              {person.name || `Person ${person.id}`} · {person.photoIds.length}
+            </button>
+          ))}
+          {people[0] && (
+            <div className="mt-2 flex gap-1">
+              <input className="min-w-0 flex-1 rounded bg-black/30 px-2 py-1 text-[12px]" value={personName} placeholder="Person benennen" onChange={(event) => setPersonName(event.target.value)} />
+              <Button variant="outline" onClick={() => { const target = personId ?? people[0].id; void window.api.namePerson(target, personName).then((catalog) => { props.onCatalog(catalog); void window.api.searchPeople().then(setPeople); setPersonName('') }) }}>Speichern</Button>
+            </div>
+          )}
+          <button className="mt-2 block text-left text-[12px] text-brass" onClick={() => void window.api.importStartList().then(props.onCatalog)}>Startliste laden</button>
           <p className="mt-3 text-[11px] leading-relaxed text-faint">
             Tasten: 0–5 Sterne, 6 rot, 7 gelb, 8 grün, 9 blau, L lila, P behalten, X aussortieren.
           </p>
@@ -269,7 +304,7 @@ function FilterBar(props: { filter: LibraryFilter; onChange: (filter: LibraryFil
   const set = (patch: Partial<LibraryFilter>): void => props.onChange({ ...props.filter, ...patch })
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px]">
-      <input className="rounded bg-black/30 px-2 py-1" placeholder="Suchen" value={props.filter.text} onChange={(event) => set({ text: event.target.value })} />
+      <input className="min-w-[220px] flex-1 rounded bg-black/30 px-2 py-1" placeholder="Hund, Berge, Name, Startnummer" value={props.filter.text} onChange={(event) => set({ text: event.target.value, searchIds: undefined })} />
       <select className="rounded bg-black/30 px-2 py-1" value={props.filter.minStars} onChange={(event) => set({ minStars: Number(event.target.value) })}>
         <option value={0}>Sterne</option>
         {[1, 2, 3, 4, 5].map((star) => <option key={star} value={star}>{star}+ Sterne</option>)}

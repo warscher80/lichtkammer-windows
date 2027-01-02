@@ -459,7 +459,7 @@ function progressText(progress: JobProgress): string {
     const cached = progress.cached ? ` (${progress.cached} schon bekannt)` : ''
     return `Analysiert ${progress.current} von ${progress.total}${cached}${rest} · du kannst schon arbeiten`
   }
-  const verb = progress.phase === 'export' ? 'Exportiert' : progress.phase === 'mask' ? progress.label || 'Maske' : 'Kopiert'
+  const verb = progress.phase === 'export' ? 'Exportiert' : progress.phase === 'mask' ? progress.label || 'Maske' : progress.phase === 'search' ? progress.label || 'Fotos verstehen' : 'Kopiert'
   return `${verb} ${progress.current} von ${progress.total}${progress.label ? ` · ${progress.label}` : ''}`
 }
 

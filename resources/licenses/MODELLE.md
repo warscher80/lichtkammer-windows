@@ -1,5 +1,18 @@
 # Modelle
 
+## KI-Suche
+
+Alle Modelle der Suche laufen auf dem PC. Fotos und Suchanfragen werden nicht hochgeladen. Beim ersten Durchlauf lädt Lichtkammer die Dateien einmal, prüft sie per SHA-256 und speichert sie lokal.
+
+- Bildsuche: CLIP ViT-B/32, ONNX von ajaleksa/clip-onnx-models, Lizenz MIT (OpenAI CLIP). SHA-256 `c1bc4e3a157d5ceca3a63b0a2a6d62494fa69727f1f874253f6a59efc3ac7044`
+- Wortsuche: sentence-transformers/clip-ViT-B-32-multilingual-v1, ONNX von taitolabs/usva-clip-text, Lizenz Apache-2.0. SHA-256 `5713755215ce0fc89fac58c0ca1c2895886b2341f29d9d4bc721ff5783a171ff`
+- Wortliste: `vocab.txt` derselben Apache-2.0-Ausgabe. SHA-256 `fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c`
+- Gesichter: UltraFace RFB-320, MIT, Linzaer / ONNX Model Zoo. SHA-256 `34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017`
+- Text im Bild: PP-OCRv4 Erkennung und Lesen, Apache-2.0, PaddleOCR über RapidOCR. SHA-256 `d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9` und `48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b`
+- Schriftzeichen: `ppocr_keys_v1.txt`, Apache-2.0. SHA-256 `28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7`
+- Laufzeit: ONNX Runtime, MIT
+
+
 ## RAW und Objektive
 
 - RAW-Entwicklung: flashraw, Lizenz MIT oder Apache-2.0. Kamera-Weißabgleich, Demosaik, Lichter-Wiederherstellung.

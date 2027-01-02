@@ -1,11 +1,9 @@
-# Lichtkammer für Windows 1.7.0
+# Lichtkammer 1.8.0
 
-Neu seit 1.2.8:
+Die Bibliothek findet Fotos nach dem, was darauf zu sehen ist. Alles bleibt auf dem PC.
 
-- **KI-Masken**: Himmel, Person, Hintergrund oder Pinsel. Die Masken entstehen lokal auf dem Rechner.
-- **KI-Entrauschen** und **Schärfen** mit Radius, Detail und Maskierung, damit Himmel und Schnee glatt bleiben.
-- **RAW**: CR2, CR3, NEF, ARW, RAF, ORF, RW2 und DNG. **Objektivkorrektur** für Verzeichnung, Vignette und Farbsäume.
-- **Skirennen-Auswahl**: Serien werden gruppiert, die schärfste Aufnahme bleibt. **Schnee weiß** nimmt den Blaustich und macht Schnee hell.
-- **Bibliothek** für viele Fotos: Sterne 0–5, Farben, Stichwörter, Suche und Filter, smarte Alben und Alben. Originale bleiben unverändert. Optional schreibt Lichtkammer eine XMP-Datei neben das Original.
-
-Installierte Versionen ab 1.2.8 finden das Update selbst.
+- Suche in der Bibliothek: Inhalt auf Deutsch („Hund“, „Berge“, „Sonnenuntergang“), Personen und Text im Bild.
+- Gesichter werden erkannt und zu Personen zusammengefasst. Einmal benennen, danach Album und Suche über den Namen.
+- Startnummern und anderer Text werden gelesen. Eine Startliste als CSV ist optional.
+- Die Suche läuft im Hintergrund und zeigt den Fortschritt. Vorhandene Filter für Sterne, Farbe und Kamera bleiben.
+- Die Modelle werden einmal geladen. Danach funktioniert die Suche ohne Netz.
