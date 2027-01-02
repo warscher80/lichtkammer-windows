@@ -40,6 +40,8 @@ import { writeSidecar } from './engine/xmp'
 import { SearchStore } from './searchStore'
 import { assignClusters, embedText, indexPhoto, prepareSearch, rankPhotos } from './engine/vision'
 import { cosine, parseStartList, type PersonCluster } from '../shared/search'
+import { StyleStore } from './styleStore'
+import { applyGuess, predictStyle, sampleValues, STYLE_NEEDED, styleProgress, type StyleFeatures } from '../shared/style'
 import { watch, type FSWatcher } from 'node:fs'
 
 /** Erhöhen, wenn sich die Analyse ändert: alte Zwischenspeicher-Einträge werden dann ignoriert. */
@@ -66,6 +68,7 @@ export class Session {
   private watchTimer: NodeJS.Timeout | null = null
   private readonly search: SearchStore
   private faceVectors: { photoId: string; face: number; vector: number[] }[] = []
+  private readonly style: StyleStore
 
   constructor(
     readonly pool: ImagePool,
@@ -78,12 +81,14 @@ export class Session {
     this.thumbDir = join(root, 'cache', 'thumbs')
     this.analysisDir = join(root, 'cache', 'analysis')
     this.search = new SearchStore(join(root, 'cache', 'search-index.json'))
+    this.style = new StyleStore(join(root, 'style.json'))
   }
 
   async init(): Promise<void> {
     await mkdir(this.thumbDir, { recursive: true })
     await mkdir(this.analysisDir, { recursive: true })
     await this.search.load()
+    await this.style.load()
     this.db = new CatalogDb(this.dbPath)
     const stored = this.db.load()
     if (stored) {
@@ -121,7 +126,12 @@ export class Session {
       ...this.catalog,
       albums: this.library.albums,
       smartAlbums: this.library.smartAlbums,
-      xmpSidecars: this.library.xmpSidecars
+      xmpSidecars: this.library.xmpSidecars,
+      style: {
+        learned: this.style.samples.length,
+        needed: STYLE_NEEDED,
+        ready: this.style.samples.length >= STYLE_NEEDED
+      }
     }
   }
 
@@ -355,6 +365,85 @@ export class Session {
     if (!photo) return
     photo.edits = sanitizeEdits(edits)
     this.queueSave()
+    void this.learnFromEdit(photo)
+  }
+
+  private async featuresFor(photo: PhotoRecord): Promise<StyleFeatures> {
+    const indexed = this.search.state.photos.find((item) => item.photoId === photo.id)
+    let brightness = 0.5
+    let warmth = 0
+    const thumb = join(this.thumbDir, `${photo.id}.jpg`)
+    if (existsSync(thumb)) {
+      const raw = await sharp(thumb).resize(32, 32, { fit: 'fill' }).removeAlpha().raw().toBuffer()
+      let luma = 0
+      let warm = 0
+      const pixels = raw.length / 3
+      for (let i = 0; i < raw.length; i += 3) {
+        luma += (raw[i] * 0.2126 + raw[i + 1] * 0.7152 + raw[i + 2] * 0.0722) / 255
+        warm += raw[i] - raw[i + 2]
+      }
+      brightness = luma / pixels
+      warmth = warm / pixels
+    }
+    return {
+      scene: photo.motif ?? 'other',
+      brightness,
+      warmth,
+      iso: photo.iso ?? 0,
+      person: (indexed?.faces.length ?? 0) > 0 || photo.motif === 'portrait',
+      embedding: indexed?.embedding ?? []
+    }
+  }
+
+  private async learnFromEdit(photo: PhotoRecord): Promise<void> {
+    const changed = sampleValues(photo.edits)
+    const baseline = sampleValues(photo.autoEdits)
+    const differs = Object.keys(changed).some((key) => Math.abs(changed[key as keyof typeof changed] - baseline[key as keyof typeof baseline]) > 0.01) || photo.edits.preset !== photo.autoEdits.preset
+    if (!differs) return
+    const features = await this.featuresFor(photo)
+    this.style.remember({ photoId: photo.id, ...features, values: changed, preset: photo.edits.preset })
+    await this.style.save()
+    this.emit('catalog:update', this.getCatalog())
+  }
+
+  async applyMyStyle(ids?: string[]): Promise<Catalog> {
+    if (this.style.samples.length < STYLE_NEEDED) {
+      this.notice('info', styleProgress(this.style.samples.length))
+      return this.getCatalog()
+    }
+    const wanted = ids ? new Set(ids) : null
+    const targets = this.catalog.photos.filter((photo) => (wanted ? wanted.has(photo.id) : photo.status === 'kept'))
+    for (const photo of targets) {
+      const guess = predictStyle(this.style.samples, await this.featuresFor(photo))
+      if (!guess) continue
+      photo.edits = sanitizeEdits({
+        ...applyGuess(photo.edits, guess),
+        rotate: photo.edits.rotate,
+        straighten: photo.edits.straighten,
+        crop: photo.edits.crop,
+        masks: photo.edits.masks
+      })
+    }
+    await this.persist()
+    this.emit('catalog:update', this.getCatalog())
+    this.notice('info', `${targets.length} ${targets.length === 1 ? 'Foto' : 'Fotos'} in deinem Stil.`)
+    return this.getCatalog()
+  }
+
+  async styleWhy(id: string): Promise<string> {
+    const photo = this.catalog.photos.find((item) => item.id === id)
+    if (!photo) return 'Kein Foto gewählt.'
+    if (this.style.samples.length < STYLE_NEEDED) return `${styleProgress(this.style.samples.length)}. Bearbeite noch ein paar Fotos, dann kennt Lichtkammer deinen Stil.`
+    const guess = predictStyle(this.style.samples, await this.featuresFor(photo))
+    return guess?.why ?? 'Noch kein Stil.'
+  }
+
+  async resetStyle(): Promise<Catalog> {
+    this.style.reset()
+    await this.style.save()
+    this.emit('catalog:update', this.getCatalog())
+    this.notice('info', 'Dein Stil ist zurückgesetzt.')
+    return this.getCatalog()
   }
 
   async applyAuto(id: string): Promise<Catalog> {
@@ -425,9 +514,11 @@ export class Session {
       const motif = await this.motifFor(photo)
       const auto = sanitizeEdits(photo.autoEdits)
       await this.applySnowIfNeeded(photo, auto)
+      const learned = this.style.samples.length >= STYLE_NEEDED ? predictStyle(this.style.samples, await this.featuresFor(photo)) : null
       photo.edits = {
         ...auto,
-        preset: MOTIF_LOOK[motif],
+        ...(learned ? learned.values : {}),
+        preset: learned?.preset ?? MOTIF_LOOK[motif],
         presetStrength: 70,
         rotate: photo.edits.rotate,
         straighten: photo.edits.straighten,

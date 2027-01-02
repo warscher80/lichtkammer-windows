@@ -85,12 +85,16 @@ interface DevelopViewProps {
   onPaste: (ids: string[]) => void
   onSendTo: (id: string, ids: string[]) => void
   onSnow: (id: string, burst: boolean) => void
+  styleLearned: number
+  styleReady: boolean
+  onCatalog: (catalog: import('../../../shared/types').Catalog) => void
 }
 
 export function DevelopView(props: DevelopViewProps) {
   const photo = props.photos.find((item) => item.id === props.selectedId) ?? props.photos.find((item) => item.status === 'kept') ?? null
   const strip = props.photos.filter((item) => item.status === 'kept' || item.id === photo?.id)
   const [before, setBefore] = useState('')
+  const [why, setWhy] = useState('')
   const [after, setAfter] = useState<{ url: string; width: number; height: number } | null>(null)
   const [histogram, setHistogram] = useState<number[]>([])
   const [split, setSplit] = useState(0.5)
@@ -625,6 +629,14 @@ export function DevelopView(props: DevelopViewProps) {
           <Button className="w-full" onClick={() => props.onAuto(current.id)} title="Licht, Farbe und den passenden Look automatisch einstellen">
             <Sparkles className="size-4" /> Automatisch perfekt
           </Button>
+          <div className="mt-2 text-[12px] text-brass">{props.styleReady ? 'Mein Stil ist bereit.' : `Stil lernt: ${props.styleLearned}/20`}</div>
+          <Button className="mt-2 w-full" variant="outline" disabled={!props.styleReady} onClick={() => void window.api.applyMyStyle([current.id]).then(props.onCatalog)}>
+            Mein Stil
+          </Button>
+          <Button className="mt-2 w-full" variant="ghost" onClick={() => void window.api.styleWhy(current.id).then(setWhy)}>
+            Warum?
+          </Button>
+          {why && <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">{why}</p>}
           <Button
             variant="outline"
             className="mt-2 w-full"

@@ -263,6 +263,9 @@ function registerIpc(): void {
   })
   ipcMain.handle('edits:auto', (_event, id: unknown) => (isId(id) ? session.applyAuto(id) : session.getCatalog()))
   ipcMain.handle('edits:autoPerfect', (_event, ids: unknown) => session.autoPerfect(Array.isArray(ids) ? stringList(ids) : undefined))
+  ipcMain.handle('style:apply', (_event, ids: unknown) => session.applyMyStyle(Array.isArray(ids) ? stringList(ids) : undefined))
+  ipcMain.handle('style:why', (_event, id: unknown) => (isId(id) ? session.styleWhy(id) : 'Kein Foto gewählt.'))
+  ipcMain.handle('style:reset', () => session.resetStyle())
   ipcMain.handle('edits:applyTo', (_event, source: unknown, ids: unknown) =>
     isRecord(source) ? session.applyEditsTo(source as unknown as EditParams, stringList(ids)) : session.getCatalog()
   )

@@ -383,6 +383,9 @@ export default function App() {
               onSelect={setSelectedId}
               onEdit={edit}
               onAuto={(id) => autoPerfect([id])}
+              styleLearned={catalog.style?.learned ?? 0}
+              styleReady={catalog.style?.ready === true}
+              onCatalog={setCatalog}
               onNeutral={(id) => {
                 remember(id, photoEdits(id))
                 void window.api.resetEdits(id).then(setCatalog)

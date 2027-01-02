@@ -23,6 +23,9 @@ export interface LichtkammerApi {
   setEdits: (id: string, edits: EditParams) => Promise<void>
   applyAuto: (id: string) => Promise<Catalog>
   autoPerfect: (ids?: string[]) => Promise<Catalog>
+  applyMyStyle: (ids?: string[]) => Promise<Catalog>
+  styleWhy: (id: string) => Promise<string>
+  resetStyle: () => Promise<Catalog>
   applyEditsTo: (source: EditParams, ids: string[]) => Promise<Catalog>
   resetEdits: (id: string) => Promise<Catalog>
   restore: (ids: string[]) => Promise<Catalog>

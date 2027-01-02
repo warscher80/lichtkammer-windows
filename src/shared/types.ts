@@ -185,6 +185,7 @@ export interface Catalog {
   albums?: { id: string; name: string; photoIds: string[] }[]
   smartAlbums?: { id: string; name: string; filter: import('./library').LibraryFilter }[]
   xmpSidecars?: boolean
+  style?: { learned: number; needed: number; ready: boolean }
 }
 
 export interface JobProgress {
